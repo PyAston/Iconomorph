@@ -38,7 +38,11 @@ On Linux/macOS use `./gradlew assembleDebug`. Preserve the Gradle Wrapper and th
 ## Layout / 目录
 
 ```
-app/src/main/java/       Android application and APK builder
+app/src/main/java/com/aston/alitheme/
+    ui/                  Activities, workspace and editors
+    data/                Theme projects, icon sources, settings and archives
+    icon/                App discovery, matching, composition and render cache
+    pack/                APK binary encoding, build, signing and installation
 app/src/main/res/        Manager resources
 app/src/main/assets/     Required pack DEX and license notices
 app/src/test/            Unit tests
