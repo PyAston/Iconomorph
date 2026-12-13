@@ -11,7 +11,6 @@ public class IconConfig {
     private final SharedPreferences prefs;
     private final ThemeStore.Theme theme;
     private final Context context;
-    public IconConfig(Context context){this(context,new ThemeStore(context).active());}
     public IconConfig(Context context,ThemeStore.Theme theme){this.context=context.getApplicationContext();this.theme=theme;prefs=context.getSharedPreferences("icon_config_"+(theme==null?"none":theme.id),Context.MODE_PRIVATE);}
     private String key(AppScanner.AppEntry a,String s){return a.getComponent()+"_"+s;}
     public int getMode(AppScanner.AppEntry a){return prefs.getInt(key(a,"mode"),AUTO);}
@@ -20,7 +19,6 @@ public class IconConfig {
     public float getDefaultScale(){return prefs.getFloat("default_scale",0.5f);}
     public void setDefaultScale(float scale){if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IllegalArgumentException("Invalid scale");prefs.edit().putFloat("default_scale",scale).apply();}
     public boolean hasScaleOverride(AppScanner.AppEntry a){return prefs.contains(key(a,"scale"));}
-    public void save(AppScanner.AppEntry a,int mode,String icon,float scale){save(a,mode,icon,scale,true);}
     public void save(AppScanner.AppEntry a,int mode,String icon,float scale,boolean overrideScale){
         if(mode<AUTO||mode>CUSTOM||!Float.isFinite(scale)||scale<0.1f||scale>2f) throw new IllegalArgumentException("Invalid icon config");
         SharedPreferences.Editor editor=prefs.edit().putInt(key(a,"mode"),mode).putString(key(a,"icon"),icon);

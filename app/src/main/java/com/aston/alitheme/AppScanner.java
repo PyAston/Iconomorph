@@ -39,11 +39,6 @@ public class AppScanner
         {
             return "ComponentInfo{" + packageName + "/" + activityName + "}";
         }
-
-        public String getResourceName()
-        {
-            return packageName.replace('.', '_').toLowerCase(java.util.Locale.ROOT);
-        }
     }
 
     public List<AppEntry> scan()

@@ -1,5 +1,4 @@
 package com.aston.alitheme;
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import java.io.File;
@@ -7,14 +6,10 @@ import java.util.*;
 
 public class ThemeResources {
     private final Map<String,File> files=new HashMap<>();
-    private final ThemeStore.Theme theme;
-    public ThemeResources(Context context) { this(new ThemeStore(context).active()); }
     public ThemeResources(ThemeStore.Theme theme) {
-        this.theme=theme;
         File[] list=theme==null?null:theme.icons().listFiles();
         if(list!=null) for(File f:list) if(f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".png")) files.put(f.getName().toLowerCase(Locale.ROOT),f);
     }
-    public ThemeStore.Theme getTheme(){return theme;}
     public boolean contains(String name){return name!=null && files.containsKey(name.toLowerCase(Locale.ROOT));}
     public Bitmap getBitmap(String name){File f=name==null?null:files.get(name.toLowerCase(Locale.ROOT));return decode(f);}
     public Bitmap getThumbnail(String name,int size){

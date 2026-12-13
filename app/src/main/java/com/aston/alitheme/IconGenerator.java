@@ -9,7 +9,6 @@ public class IconGenerator {
     private final IconExtractor extractor;
     private final IconRenderer renderer;
     private final IconConfig config;
-    public IconGenerator(Context context){this(context,new ThemeStore(context).active());}
     public IconGenerator(Context context,ThemeStore.Theme selected){
         theme=new ThemeResources(selected);matcher=new IconMatcher(theme);extractor=new IconExtractor(context);renderer=new IconRenderer(theme);config=new IconConfig(context,selected);
     }
@@ -24,6 +23,5 @@ public class IconGenerator {
     }
     public boolean isMatched(AppScanner.AppEntry a){int mode=config.getMode(a);return mode==IconConfig.THEME||(mode==IconConfig.AUTO&&matcher.hasMatch(a));}
     public String getSourceName(AppScanner.AppEntry a){switch(config.getMode(a)){case IconConfig.ORIGINAL:return "原生图标（不加入映射）";case IconConfig.CUSTOM:return "自定义 PNG";case IconConfig.THEME:return config.getThemeIcon(a);case IconConfig.GENERATED:return "强制合成";default:String n=matcher.match(a);return n==null?"自动合成":n;}}
-    public void setScale(float scale){renderer.setScale(scale);}
     public void release(){renderer.release();}
 }

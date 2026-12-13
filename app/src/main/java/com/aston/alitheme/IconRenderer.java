@@ -1,4 +1,3 @@
-
 package com.aston.alitheme;
 
 import android.graphics.Bitmap;
@@ -33,11 +32,6 @@ public class IconRenderer
         {
             this.scale = scale;
         }
-    }
-
-    public float getScale()
-    {
-        return scale;
     }
 
     public Bitmap render(Bitmap original)

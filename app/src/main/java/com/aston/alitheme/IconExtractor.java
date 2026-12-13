@@ -7,7 +7,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.AdaptiveIconDrawable;
 import android.util.Log;
 
 public class IconExtractor
@@ -48,11 +47,6 @@ public class IconExtractor
         }
     }
 
-    public boolean isAdaptive(Drawable drawable)
-    {
-        return drawable instanceof AdaptiveIconDrawable;
-    }
-
     public Bitmap toBitmap(Drawable drawable, int size)
     {
         Bitmap bitmap;
@@ -89,29 +83,4 @@ public class IconExtractor
         return toBitmap(drawable, size);
     }
 
-    public Bitmap getForeground(Drawable drawable, int size)
-    {
-        AdaptiveIconDrawable adaptive;
-
-        if (!(drawable instanceof AdaptiveIconDrawable))
-        {
-            return null;
-        }
-
-        adaptive = (AdaptiveIconDrawable) drawable;
-        return toBitmap(adaptive.getForeground(), size);
-    }
-
-    public Bitmap getBackground(Drawable drawable, int size)
-    {
-        AdaptiveIconDrawable adaptive;
-
-        if (!(drawable instanceof AdaptiveIconDrawable))
-        {
-            return null;
-        }
-
-        adaptive = (AdaptiveIconDrawable) drawable;
-        return toBitmap(adaptive.getBackground(), size);
-    }
 }

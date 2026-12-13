@@ -16,13 +16,10 @@ public class PackManager {
     public interface ProgressListener{void onProgress(String message);}
     public PackManager(Context context){this.context=context.getApplicationContext();pm=context.getPackageManager();prefs=context.getSharedPreferences("pack_manager",Context.MODE_PRIVATE);outputDir=new File(context.getFilesDir(),"GeneratedPacks");signedApk=new File(outputDir,"AliIconPack.apk");}
     public PackageInfo getInstalledInfo(){try{return pm.getPackageInfo(PACKAGE_NAME,0);}catch(PackageManager.NameNotFoundException e){return null;}}
-    public boolean isInstalled(){return getInstalledInfo()!=null;}
     public long getInstalledVersionCode(){PackageInfo i=getInstalledInfo();return i==null?0:Build.VERSION.SDK_INT>=28?i.getLongVersionCode():i.versionCode;}
-    public String getInstalledVersionName(){PackageInfo i=getInstalledInfo();return i==null?"-":i.versionName;}
     public File getGeneratedApk(){return signedApk;}
     public boolean hasGeneratedApk(){return signedApk.isFile()&&signedApk.length()>0;}
     public long getGeneratedApkSize(){return hasGeneratedApk()?signedApk.length():0;}
-    public int getDrawableCount(){return prefs.getInt("drawable_count",0);}
     public int getMappingCount(){return prefs.getInt("mapping_count",0);}
     public int getGeneratedVersionCode(){return prefs.getInt("version_code",0);}
     public String getGeneratedThemeName(){return prefs.getString("theme_name","此前生成的主题");}
