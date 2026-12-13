@@ -30,7 +30,7 @@ final class MaterialDialog
             .setNegativeButton("关闭",null).show();
     }
 
-    private void detail(String name){
+    void detail(String name){
         ThemeResources resources=new ThemeResources(theme);
         Bitmap bitmap=resources.getThumbnail(name,256);
         File file=resources.getFile(name);
@@ -49,7 +49,7 @@ final class MaterialDialog
         }else info.setText("尚未设置");
         content.addView(info);
         AlertDialog.Builder builder=new AlertDialog.Builder(activity).setTitle(name).setView(content)
-            .setPositiveButton("替换 / 设置",(d,w)->picker.pick(name)).setNegativeButton("返回",(d,w)->show());
+            .setPositiveButton("替换 / 设置",(d,w)->picker.pick(name)).setNegativeButton("关闭",null);
         if(file!=null&&!MaterialStore.required(name))builder.setNeutralButton("更多",(d,w)->more(name));
         AlertDialog dialog=builder.create();
         dialog.setOnDismissListener(d->{image.setImageDrawable(null);});
@@ -71,7 +71,7 @@ final class MaterialDialog
     }
 
     private void execute(Job job){
-        try{job.run();changed.run();show();}
+        try{job.run();changed.run();}
         catch(Exception e){Toast.makeText(activity,"操作失败："+e.getMessage(),Toast.LENGTH_LONG).show();}
     }
 }

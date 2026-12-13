@@ -28,17 +28,15 @@ final class CompositionDialog
         this.saved=saved;
     }
 
-    void show()
+    LinearLayout create()
     {
         IconConfig config=new IconConfig(activity,theme);
         CompositionSettings current=config.getComposition();
-        ScrollView scroll=new ScrollView(activity);
         content=new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(8),dp(20),dp(8));
-        scroll.addView(content);
         image=new ImageView(activity);
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(128),dp(128));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(176),dp(176));
         params.gravity=Gravity.CENTER_HORIZONTAL;
         content.addView(image,params);
         sizes=new Spinner(activity);
@@ -74,24 +72,44 @@ final class CompositionDialog
             public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View view,int position,long id){preview();}
             public void onNothingSelected(android.widget.AdapterView<?> parent){}
         });
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("主题合成设置").setView(scroll)
-                .setNegativeButton("取消",null).setNeutralButton("恢复默认",null)
-                .setPositiveButton("保存",(d,w)->{config.saveComposition(value(),(scale.getProgress()+10)/100f);saved.run();}).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+        LinearLayout actions=new LinearLayout(activity);
+        com.google.android.material.button.MaterialButton reset=new com.google.android.material.button.MaterialButton(activity,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        reset.setText("恢复默认");
+        reset.setOnClickListener(v->{
             updating=true;
             sizes.setSelection(2);adaptive.setSelection(0);scale.setProgress(40);x.setProgress(50);y.setProgress(50);
             rotation.setProgress(180);opacity.setProgress(100);
             pattern.setChecked(true);mask.setChecked(true);border.setChecked(true);
             updating=false;preview();
-        }));
-        dialog.setOnDismissListener(d->{
-            closed=true;image.setImageDrawable(null);
-            if(rendered!=null)rendered.recycle();
-            if(original!=null)original.recycle();
-            renderer.release();
         });
-        dialog.show();
+        com.google.android.material.button.MaterialButton save=new com.google.android.material.button.MaterialButton(activity);
+        save.setText("保存合成设置");
+        save.setOnClickListener(v->{config.saveComposition(value(),(scale.getProgress()+10)/100f);saved.run();});
+        actions.addView(reset,new LinearLayout.LayoutParams(0,-2,1));
+        actions.addView(save,new LinearLayout.LayoutParams(0,-2,1));
+        content.addView(actions);
+        TextView hint=new TextView(activity);hint.setText("修改后请保存；离开页面将放弃未保存的调整。");content.addView(hint);
         preview();
+        return content;
+    }
+
+    void close()
+    {
+        if(closed)return;
+        closed=true;
+        if(image!=null)image.setImageDrawable(null);
+        rendered=null;
+        if(original!=null)original.recycle();
+        if(renderer!=null)renderer.release();
+    }
+
+    void show()
+    {
+        ScrollView scroll=new ScrollView(activity);scroll.addView(create());
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("主题合成设置").setView(scroll)
+                .setNegativeButton("关闭",null).create();
+        dialog.setOnDismissListener(d->close());
+        dialog.show();
     }
 
     private SeekBar slider(String name,int min,int max,int initial)
@@ -133,7 +151,6 @@ final class CompositionDialog
         renderer.setScale((scale.getProgress()+10)/100f);
         Bitmap next=renderer.render(original);
         image.setImageBitmap(next);
-        if(rendered!=null)rendered.recycle();
         rendered=next;
     }
 

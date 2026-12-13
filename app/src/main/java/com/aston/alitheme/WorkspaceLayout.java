@@ -26,6 +26,8 @@ final class WorkspaceLayout extends LinearLayout
     private final TextView pageTitle,pageSubtitle;
     private int selected;
     private boolean wide;
+    private java.util.function.IntConsumer pageListener;
+    void onPageChanged(java.util.function.IntConsumer listener){pageListener=listener;}
 
     WorkspaceLayout(Context context)
     {
@@ -95,6 +97,7 @@ final class WorkspaceLayout extends LinearLayout
             tabs[i].setTextColor(color(active?com.google.android.material.R.attr.colorOnSecondaryContainer:
                     com.google.android.material.R.attr.colorOnSurfaceVariant));
         }
+        if(pageListener!=null)pageListener.accept(index);
     }
 
     void arrange()
