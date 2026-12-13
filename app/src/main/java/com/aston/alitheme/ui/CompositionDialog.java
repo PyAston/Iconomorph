@@ -23,12 +23,16 @@ final class CompositionDialog
     private final AppCompatActivity activity;
     private final ThemeStore.Theme theme;
     private final Runnable saved;
-    private LinearLayout content,layout,previewPanel;
+    private LinearLayout content,layout,previewPanel,controlGroup;
+    private TextView editState;
+    private String savedState;
+    private final java.util.List<LinearLayout> groups=new java.util.ArrayList<>();
+    private final java.util.List<Button> groupButtons=new java.util.ArrayList<>();
     private ImageView image;
     private Spinner sizes,adaptive;
     private SeekBar scale,x,y,rotation,opacity;
     private CheckBox pattern,mask,border;
-    private final java.util.concurrent.ExecutorService renderExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ThreadPoolExecutor renderExecutor=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>());
     private java.util.concurrent.Future<?> pendingRender;
     private int renderGeneration;
     private boolean ready;
@@ -63,8 +67,8 @@ final class CompositionDialog
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(8),dp(20),dp(8));
         image=new ImageView(activity);
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(176),dp(176));
-        params.gravity=Gravity.CENTER_HORIZONTAL;
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        previewPanel.setBackground(panelBackground());
         ImageView cover=new ImageView(activity);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         ThemeResources resources=new ThemeResources(theme);
         cover.setImageBitmap(resources.getThumbnail(resources.coverName(),256));
@@ -74,10 +78,10 @@ final class CompositionDialog
         TextView sampleLabel=new TextView(activity);sampleLabel.setText("实时合成预览（原生图标）");previewPanel.addView(sampleLabel);
         LinearLayout comparison=new LinearLayout(activity);comparison.setGravity(Gravity.CENTER);
         sourceImage=new ImageView(activity);sourceImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        comparison.addView(sourceImage,new LinearLayout.LayoutParams(dp(88),dp(88)));
-        comparison.addView(image,new LinearLayout.LayoutParams(dp(128),dp(128)));
+        comparison.addView(previewTile(sourceImage,"原生"),new LinearLayout.LayoutParams(0,-2,1));
+        comparison.addView(previewTile(image,"合成"),new LinearLayout.LayoutParams(0,-2,1));
         previewPanel.addView(comparison);
-        TextView compareLabel=new TextView(activity);compareLabel.setText("原生图标 / 合成效果");previewPanel.addView(compareLabel);
+        TextView compareLabel=new TextView(activity);compareLabel.setText("同一应用 · 等比例对照");previewPanel.addView(compareLabel);
         Button pick=new Button(activity);pick.setText("选择预览应用");previewPanel.addView(pick);
         pick.setOnClickListener(v->choosePreview());
         CheckBox many=new CheckBox(activity);many.setText("多应用同步预览");previewPanel.addView(many);
@@ -90,6 +94,21 @@ final class CompositionDialog
             public void onItemSelected(AdapterView<?> p,android.view.View v,int pos,long id){int color=new int[]{0x00000000,0xffffffff,0xff000000,0xff808080}[pos];sourceImage.setBackgroundColor(color);image.setBackgroundColor(color);sampleRow.setBackgroundColor(color);}
             public void onNothingSelected(AdapterView<?> p){}
         });
+        editState=new TextView(activity);content.addView(editState);
+        LinearLayout tabs=new LinearLayout(activity);content.addView(tabs);
+        for(String name:new String[]{"几何","图层","输出","预设"}){
+            final int index=groups.size();
+            Button tab=actionButton(name);
+            tab.setTextSize(13);tab.setMinWidth(0);tab.setMinimumWidth(0);tab.setPadding(0,0,0,0);
+            tabs.addView(tab,new LinearLayout.LayoutParams(0,dp(48),1));
+            groupButtons.add(tab);
+            LinearLayout group=new LinearLayout(activity);group.setOrientation(LinearLayout.VERTICAL);
+            group.setPadding(dp(12),dp(10),dp(12),dp(10));group.setBackground(panelBackground());groups.add(group);
+            tab.setOnClickListener(v->selectGroup(index));
+        }
+        for(LinearLayout group:groups)content.addView(group,new LinearLayout.LayoutParams(-1,-2));
+        controlGroup=groups.get(2);
+        heading(controlGroup,"输出分辨率");
         sizes=new Spinner(activity);
         String[] labels=new String[CompositionSettings.SIZES.length];
         int selected=2;
@@ -101,22 +120,25 @@ final class CompositionDialog
         ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         sizes.setAdapter(adapter);
-        content.addView(sizes);
+        controlGroup.addView(sizes);
         sizes.setSelection(selected);
+        controlGroup=groups.get(0);heading(controlGroup,"几何变换");
         scale=slider(activity.getString(R.string.scale),10,200,Math.round(config.getDefaultScale()*100));
         x=slider(activity.getString(R.string.offset_x),-50,50,current.x);
         y=slider(activity.getString(R.string.offset_y),-50,50,current.y);
         rotation=slider(activity.getString(R.string.rotation),-180,180,current.rotation);
         opacity=slider(activity.getString(R.string.opacity),0,100,current.opacity);
+        controlGroup=groups.get(1);heading(controlGroup,"图层开关");
         pattern=check(activity.getString(R.string.pattern),current.pattern);
         mask=check(activity.getString(R.string.mask),current.mask);
         border=check(activity.getString(R.string.border),current.border);
+        heading(controlGroup,"自适应图标来源");
         adaptive=new Spinner(activity);
         ArrayAdapter<String> adaptiveAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,
                 new String[]{activity.getString(R.string.adaptive_full),activity.getString(R.string.adaptive_front),activity.getString(R.string.adaptive_back)});
         adaptiveAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        adaptive.setAdapter(adaptiveAdapter);content.addView(adaptive);adaptive.setSelection(current.adaptiveMode);
-        TextView note=new TextView(activity);note.setText(R.string.adaptive_hint);content.addView(note);
+        adaptive.setAdapter(adaptiveAdapter);controlGroup.addView(adaptive);adaptive.setSelection(current.adaptiveMode);
+        TextView note=new TextView(activity);note.setText(R.string.adaptive_hint);controlGroup.addView(note);
         ready=true;
         android.graphics.drawable.Drawable previewDrawable;
         try{previewDrawable=activity.getPackageManager().getApplicationIcon(new IconPreferences(activity).previewPackage());}
@@ -147,7 +169,7 @@ final class CompositionDialog
         });
         com.google.android.material.button.MaterialButton save=new com.google.android.material.button.MaterialButton(activity);
         save.setText(R.string.save_composition);
-        save.setOnClickListener(v->{config.saveComposition(value(),(scale.getProgress()+10)/100f);saved.run();});
+        save.setOnClickListener(v->{config.saveComposition(value(),(scale.getProgress()+10)/100f);savedState=snapshot().encode();updateEditState();saved.run();});
         actions.addView(reset,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(save,new LinearLayout.LayoutParams(0,-2,1));
         content.addView(actions);
@@ -155,7 +177,10 @@ final class CompositionDialog
         undoButton.setText("撤销");redoButton.setText("重做");
         historyActions.addView(undoButton,new LinearLayout.LayoutParams(0,-2,1));historyActions.addView(redoButton,new LinearLayout.LayoutParams(0,-2,1));content.addView(historyActions);
         undoButton.setOnClickListener(v->moveHistory(-1));redoButton.setOnClickListener(v->moveHistory(1));
-        Button presets=new Button(activity);presets.setText("管理合成参数预设");content.addView(presets);presets.setOnClickListener(v->presetMenu());
+        heading(groups.get(3),"合成参数预设");
+        TextView presetHint=new TextView(activity);presetHint.setText("保存当前参数，或加载已有预设。加载后仍需保存才能用于 APK 构建。");groups.get(3).addView(presetHint);
+        Button presets=actionButton("管理预设");groups.get(3).addView(presets);presets.setOnClickListener(v->presetMenu());
+        savedState=snapshot().encode();selectGroup(0);updateEditState();
         recordHistory();
         TextView hint=new TextView(activity);hint.setText(R.string.save_hint);content.addView(hint);
         preview();
@@ -202,7 +227,7 @@ final class CompositionDialog
         SeekBar bar=new SeekBar(activity);
         bar.setMax(max-min);bar.setProgress(initial-min);
         label.setText(name+"："+initial);
-        content.addView(label);content.addView(bar);
+        controlGroup.addView(label);controlGroup.addView(bar);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int progress,boolean fromUser){label.setText(name+"："+(progress+min));preview();}
             public void onStartTrackingTouch(SeekBar s){}
@@ -214,7 +239,7 @@ final class CompositionDialog
     private CheckBox check(String name,boolean checked)
     {
         CheckBox box=new CheckBox(activity);
-        box.setText(name);box.setChecked(checked);content.addView(box);
+        box.setText(name);box.setChecked(checked);controlGroup.addView(box);
         box.setOnCheckedChangeListener((v,value)->preview());
         return box;
     }
@@ -242,6 +267,7 @@ final class CompositionDialog
         if(closed||updating||!ready||original==null)return;
         renderGeneration++;
         if(pendingRender!=null)pendingRender.cancel(false);
+        renderExecutor.purge();updateEditState();
         layout.removeCallbacks(renderTask);layout.postDelayed(renderTask,60);
         layout.removeCallbacks(historyTask);layout.postDelayed(historyTask,250);
     }
@@ -267,12 +293,13 @@ final class CompositionDialog
             x.setProgress(s.x+50);y.setProgress(s.y+50);rotation.setProgress(s.rotation+180);opacity.setProgress(s.opacity);
             pattern.setChecked(s.pattern);mask.setChecked(s.mask);border.setChecked(s.border);
         }finally{updating=false;}
+        renderGeneration++;if(pendingRender!=null)pendingRender.cancel(false);renderExecutor.purge();updateEditState();
         layout.removeCallbacks(historyTask);layout.removeCallbacks(renderTask);layout.post(renderTask);
     }
     private void moveHistory(int delta)
     {
         layout.removeCallbacks(historyTask);
-        if(delta<0)recordHistory();
+        recordHistory();
         int next=historyIndex+delta;if(next<0||next>=history.size())return;
         historyIndex=next;applySnapshot(history.get(next));updateHistoryButtons();
     }
@@ -314,6 +341,7 @@ final class CompositionDialog
     private void renderNow()
     {
         if(closed||!ready||renderExecutor.isShutdown())return;
+        if(pendingRender!=null)pendingRender.cancel(false);renderExecutor.purge();
         final int generation=renderGeneration;
         final CompositionSettings settings=value();
         final float factor=(scale.getProgress()+10)/100f;
@@ -355,6 +383,46 @@ final class CompositionDialog
         });
     }
 
+    private Button actionButton(String name)
+    {
+        com.google.android.material.button.MaterialButton button=new com.google.android.material.button.MaterialButton(activity,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(name);button.setAllCaps(false);button.setCornerRadius(dp(12));return button;
+    }
+    private int color(int attr)
+    {
+        android.util.TypedValue value=new android.util.TypedValue();
+        activity.getTheme().resolveAttribute(attr,value,true);
+        return value.resourceId==0?value.data:androidx.core.content.ContextCompat.getColor(activity,value.resourceId);
+    }
+    private android.graphics.drawable.GradientDrawable panelBackground()
+    {
+        android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();
+        background.setColor(color(com.google.android.material.R.attr.colorSurfaceVariant));background.setCornerRadius(dp(16));return background;
+    }
+    private void heading(LinearLayout parent,String name)
+    {
+        TextView title=new TextView(activity);title.setText(name);title.setTextSize(16);title.setTypeface(null,android.graphics.Typeface.BOLD);parent.addView(title);
+    }
+    private LinearLayout previewTile(ImageView view,String name)
+    {
+        LinearLayout tile=new LinearLayout(activity);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(Gravity.CENTER);
+        tile.addView(view,new LinearLayout.LayoutParams(-1,dp(112)));
+        TextView label=new TextView(activity);label.setText(name);label.setGravity(Gravity.CENTER);tile.addView(label);return tile;
+    }
+    private void selectGroup(int index)
+    {
+        for(int i=0;i<groups.size();i++){
+            boolean selected=i==index;groups.get(i).setVisibility(selected?android.view.View.VISIBLE:android.view.View.GONE);
+            Button button=groupButtons.get(i);button.setSelected(selected);
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color(selected?com.google.android.material.R.attr.colorPrimaryContainer:com.google.android.material.R.attr.colorSurface)));
+            button.setTextColor(color(selected?com.google.android.material.R.attr.colorOnPrimaryContainer:com.google.android.material.R.attr.colorOnSurface));
+        }
+    }
+    private void updateEditState()
+    {
+        if(editState==null||savedState==null||!ready)return;
+        editState.setText(savedState.equals(snapshot().encode())?"参数已保存":"参数已修改 · 尚未保存");
+    }
     private int dp(int n)
     {
         return Math.round(n*activity.getResources().getDisplayMetrics().density);
