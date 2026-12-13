@@ -21,3 +21,5 @@ dependencies. This list identifies direct dependencies; it is not a complete SBO
 Samsung, One UI, Good Lock, Theme Park, Xiaomi and third-party icons belong to
 their respective owners. No endorsement or affiliation is implied. Imported theme
 assets and generated packs containing such assets are not licensed by this project.
+
+Educational purpose and rights limitations: see DISCLAIMER.md. This notice does not restrict rights granted by applicable third-party or project licenses.

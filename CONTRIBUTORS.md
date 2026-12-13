@@ -11,3 +11,5 @@
 
 Upstream acknowledgement does not imply direct participation in this repository.
 Git history records actual commit authors. AI assistance is credited separately.
+
+GitHub's contributor sidebar is generated from actual commits; this file is an acknowledgement, not a claim of direct upstream participation or affiliation.

@@ -8,3 +8,5 @@
 6. By submitting a contribution intended for inclusion, you agree to license your contribution under the project MIT license, and confirm you have the right to submit it. Retain all upstream notices.
 
 Please report reproducible bugs through GitHub Issues; remove personal information from logs.
+
+Contributions must not include unauthorized artwork, proprietary APKs or code, or private device data. See DISCLAIMER.md. Attribute external code accurately; do not fabricate author or co-author identities.

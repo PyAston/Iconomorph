@@ -1,5 +1,7 @@
 # SamsungIconCreater (AliTheme)
 
+> **Educational project / 仅供学习与技术研究参考。** Independent, unofficial project. No third-party theme assets or APK downloads are provided. See [DISCLAIMER.md](DISCLAIMER.md) for rights and distribution boundaries.
+
 A local Android utility for creating icon-pack APKs from user-provided PNG themes for Samsung Theme Park.
 
 一款面向三星 One UI / Theme Park 的本地图标包生成与管理工具。无需内置商业主题素材；用户自行导入有权使用的图片。
@@ -56,4 +58,12 @@ The MIT license **does not grant rights to user-imported themes, third-party app
 
 ## Contributors / 贡献
 
-See [CONTRIBUTORS.md](CONTRIBUTORS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+| Name | Role / 角色 |
+| --- | --- |
+| [PyAston](https://github.com/PyAston) | Project owner and maintainer / 项目维护 |
+| ChatGPT (OpenAI) | AI-assisted development / AI 辅助开发 |
+| [chan1108 / Mtz2ThemePark](https://github.com/chan1108/Mtz2ThemePark) | Upstream attribution / 上游项目致谢 |
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). This table is separate from GitHub's automatically calculated contributor graph.
+
+For copyright and rights-holder concerns, see [DISCLAIMER.md](DISCLAIMER.md).
