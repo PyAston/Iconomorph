@@ -20,8 +20,12 @@ final class CatalogView extends LinearLayout
         final ThemeResources resources;
         final String image;
         final Runnable action;
+        final int state;final boolean selected;
         Item(String key,String title,String subtitle,ThemeResources resources,String image,Runnable action){
-            this.key=key;this.title=title;this.subtitle=subtitle;this.resources=resources;this.image=image;this.action=action;
+            this(key,title,subtitle,resources,image,action,0,false);
+        }
+        Item(String key,String title,String subtitle,ThemeResources resources,String image,Runnable action,int state,boolean selected){
+            this.key=key;this.title=title;this.subtitle=subtitle;this.resources=resources;this.image=image;this.action=action;this.state=state;this.selected=selected;
         }
     }
     private final List<Item> items=new ArrayList<>(),visible=new ArrayList<>();
@@ -138,6 +142,13 @@ final class CatalogView extends LinearLayout
         }
         if(bitmap==null)holder.image.setImageResource(R.drawable.iconomorph_launcher);else holder.image.setImageBitmap(bitmap);
         holder.title.setText(item.title);holder.subtitle.setText(item.subtitle);
+        android.util.TypedValue value=new android.util.TypedValue();
+        getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline,value,true);
+        int outline=value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data;
+        card.setStrokeColor(item.selected?0xff365a79:item.state==1?0xff39865b:outline);
+        card.setStrokeWidth(dp(item.selected?2:1));
+        getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant,value,true);
+        holder.subtitle.setTextColor(item.state==1?0xff39865b:value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);
         card.setContentDescription(item.title+"，"+item.subtitle);
         return card;
     }

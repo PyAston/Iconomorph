@@ -15,7 +15,7 @@ import com.google.android.material.button.MaterialButton;
 /** Responsive workspace shell: rail on wide windows, two-row navigation on compact windows. */
 final class WorkspaceLayout extends LinearLayout
 {
-    private static final int[] TITLES={R.string.nav_home,R.string.nav_themes,R.string.nav_apps,R.string.nav_layers,R.string.nav_materials,R.string.nav_packs};
+    private static final int[] TITLES={R.string.nav_home,R.string.nav_themes,R.string.nav_apps,R.string.nav_layers,R.string.nav_materials,R.string.nav_publish};
     private static final int[] SUBTITLES={R.string.sub_home,R.string.sub_themes,R.string.sub_apps,R.string.sub_layers,R.string.sub_materials,R.string.sub_packs};
     private static final int[] ICONS={R.drawable.nav_home,R.drawable.nav_themes,R.drawable.nav_apps,R.drawable.nav_layers,R.drawable.nav_materials,R.drawable.nav_packs};
     private final MaterialButton settings;
@@ -28,9 +28,6 @@ final class WorkspaceLayout extends LinearLayout
     private final MaterialButton[] tabs=new MaterialButton[PRIMARY_PAGES.length];
     private final MaterialButton[] editorTabs=new MaterialButton[3];
     private final LinearLayout editorNavigation;
-    private final MaterialButton editorBuild;
-    void onEditorBuild(Runnable action){editorBuild.setOnClickListener(v->action.run());}
-    void setEditorBuildEnabled(boolean enabled){editorBuild.setEnabled(enabled);}
     private int lastEditorPage=2;
     private final TextView pageTitle,pageSubtitle;
     private int selected;
@@ -88,8 +85,6 @@ final class WorkspaceLayout extends LinearLayout
             editorNavigation.addView(tab,lp);
         }
         body.addView(editorNavigation,new LayoutParams(-1,-2));
-        editorBuild=new MaterialButton(context);editorBuild.setText(R.string.build_install);editorBuild.setAllCaps(false);
-        LayoutParams buildParams=new LayoutParams(-1,-2);buildParams.setMargins(dp(20),0,dp(20),dp(6));body.addView(editorBuild,buildParams);
         scroll=new ScrollView(context);scroll.setFillViewport(true);
         body.addView(scroll,new LayoutParams(-1,0,1));
         for(int i=0;i<TITLES.length;i++){
@@ -119,7 +114,6 @@ final class WorkspaceLayout extends LinearLayout
         boolean editor=index>=2&&index<=4;
         if(editor)lastEditorPage=index;
         editorNavigation.setVisibility(editor?View.VISIBLE:View.GONE);
-        editorBuild.setVisibility(editor&&index!=2?View.VISIBLE:View.GONE);
         for(int i=0;i<editorTabs.length;i++){
             boolean active=index==i+2;
             editorTabs[i].setSelected(active);

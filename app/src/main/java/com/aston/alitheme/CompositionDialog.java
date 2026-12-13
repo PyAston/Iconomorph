@@ -70,7 +70,10 @@ final class CompositionDialog
         adaptive.setAdapter(adaptiveAdapter);content.addView(adaptive);adaptive.setSelection(current.adaptiveMode);
         TextView note=new TextView(activity);note.setText(R.string.adaptive_hint);content.addView(note);
         renderer=new IconRenderer(new ThemeResources(theme));
-        original=new IconExtractor(activity).toBitmap(activity.getDrawable(R.drawable.iconomorph_launcher),512);
+        android.graphics.drawable.Drawable previewDrawable;
+        try{previewDrawable=activity.getPackageManager().getApplicationIcon("com.android.contacts");}
+        catch(android.content.pm.PackageManager.NameNotFoundException e){previewDrawable=activity.getDrawable(R.drawable.iconomorph_launcher);}
+        original=new IconExtractor(activity).toBitmap(previewDrawable,512);
         sizes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View view,int position,long id){preview();}
             public void onNothingSelected(android.widget.AdapterView<?> parent){}

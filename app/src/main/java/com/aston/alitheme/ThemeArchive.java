@@ -44,6 +44,17 @@ final class ThemeArchive
         }
     }
 
+    boolean isIconArchive(Uri uri)throws IOException
+    {
+        try(InputStream raw=context.getContentResolver().openInputStream(uri)){
+            if(raw==null)throw new IOException("无法读取 ZIP");
+            try(ZipInputStream zip=new ZipInputStream(raw)){
+                ZipEntry first=zip.getNextEntry();
+                return first!=null&&!first.isDirectory()&&"theme.json".equals(first.getName());
+            }
+        }
+    }
+
     ThemeStore.Theme restore(Uri uri)throws Exception
     {
         File root=new File(context.getFilesDir(),"UserThemes");
