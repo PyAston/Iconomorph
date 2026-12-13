@@ -76,7 +76,10 @@ public final class StorageManager
     /** Archive contains individual importable icon ZIPs, with an index. No private keys. */
     public int exportIconLibrary(Uri destination,boolean includeApks,PackManager.ProgressListener listener)throws Exception
     {
-        List<ThemeStore.Theme> icons=new ThemeStore(context).list();
+        return exportIconLibrary(destination,includeApks,new ThemeStore(context).list(),listener);
+    }
+    public int exportIconLibrary(Uri destination,boolean includeApks,List<ThemeStore.Theme> icons,PackManager.ProgressListener listener)throws Exception
+    {
         if(icons.isEmpty())throw new IOException("没有可导出的图标资源");
         JSONArray index=new JSONArray();int count=0;
         try(OutputStream raw=context.getContentResolver().openOutputStream(destination,"wt")){

@@ -57,15 +57,22 @@ public class PackManager {
     }
     public File ensureBuilt(ProgressListener listener)throws Exception
     {
+        return ensureBuilt(themes.active(),listener);
+    }
+    public File ensureBuilt(ThemeStore.Theme theme,ProgressListener listener)throws Exception
+    {
         synchronized(LOCK){
-            ThemeStore.Theme theme=themes.active();
             if(theme==null)throw new IOException("请先选择图标");
-            if(new IconPreferences(context).reuse()&&!needsBuild(theme)&&PackVerifier.verify(getGeneratedApk()))return getGeneratedApk();
-            return build(listener);
+            File apk=generatedApk(theme);
+            if(new IconPreferences(context).reuse()&&!needsBuild(theme)&&PackVerifier.verify(apk))return apk;
+            return build(theme,listener);
         }
     }
-    public File build(ProgressListener listener)throws Exception{synchronized(LOCK){
-        ThemeStore.Theme theme=new ThemeStore(context).active();if(theme==null)throw new IOException("请先导入主题");
+    public File generatedApk(ThemeStore.Theme theme){return new File(new File(outputDir,theme.id),"IconomorphPack.apk");}
+    public int failedCount(ThemeStore.Theme theme){return context.getSharedPreferences("pack_"+theme.id,0).getInt("failed_count",0);}
+    public File build(ProgressListener listener)throws Exception{return build(themes.active(),listener);}
+    public File build(ThemeStore.Theme theme,ProgressListener listener)throws Exception{synchronized(LOCK){
+        if(theme==null)throw new IOException("请先导入主题");
         File directory=new File(outputDir,theme.id);
         File destination=new File(directory,"IconomorphPack.apk");
         SharedPreferences buildPrefs=context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE);

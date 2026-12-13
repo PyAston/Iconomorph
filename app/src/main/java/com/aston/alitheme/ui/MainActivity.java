@@ -41,6 +41,13 @@ public class MainActivity extends AppCompatActivity {
     private TextView projectSettingsSummary;
     private boolean iconSettingsSelected;
     private boolean exportLibraryApks;
+    private ArrayList<String> batchExportIds;
+    private final ArrayDeque<String> packageQueue=new ArrayDeque<>();
+    private boolean queueInstall;
+    private String pendingPackage;
+    private long pendingVersion;
+    private int queueSuccess,queueFailed;
+    private final ActivityResultLauncher<Intent> packageAction=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{finishPackageStep();});
     private Button storageButton;
     private PackManager packs;
     private ApkInstaller installer;
@@ -73,6 +80,19 @@ public class MainActivity extends AppCompatActivity {
         @Override public void onReceive(Context context,Intent intent){if(!busy&&!picking)refresh();}
     };
     private final ActivityResultLauncher<String[]> importPicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)inspectIconImport(uri);});
+    private final ActivityResultLauncher<String[]> batchImportPicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
+        picking=false;refresh();if(uris==null||uris.isEmpty())return;
+        runTask(()->batchImport(uris,false),false);
+    });
+    private final ActivityResultLauncher<String[]> batchRestorePicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
+        picking=false;refresh();if(uris==null||uris.isEmpty())return;
+        runTask(()->batchImport(uris,true),false);
+    });
+    private final ActivityResultLauncher<Uri> batchBackupFolder=registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),uri->{
+        picking=false;refresh();
+        ArrayList<String> ids=batchExportIds;batchExportIds=null;
+        if(uri!=null&&ids!=null)runTask(()->backupProjects(uri,ids),false);
+    });
     private final ActivityResultLauncher<Uri> folderPicker=registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),uri->{picking=false;refresh();if(uri!=null)confirmFolderImport(uri);});
     private final ActivityResultLauncher<String> backupPicker=registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"),uri->{picking=false;refresh();if(uri!=null){CompleteThemeStore.Project project=projects.active();if(project!=null)runTask(()->{projects.backup(project,uri);return "主题备份完成";},false);}});
     private final ActivityResultLauncher<String[]> restorePicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)runTask(()->{CompleteThemeStore.Project project=projects.restore(uri);return "已恢复为新主题："+project.name;},false);});
@@ -84,7 +104,12 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String> libraryPicker=registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"),uri->{
         picking=false;refresh();
         boolean includeApks=exportLibraryApks;
-        if(uri!=null)runTask(()->"批量导出完成："+new StorageManager(this).exportIconLibrary(uri,includeApks,this::postLog)+" 套图标",false,()->showStorage());
+        ArrayList<String> ids=batchExportIds;batchExportIds=null;
+        if(uri!=null)runTask(()->{
+            List<ThemeStore.Theme> selected=new ArrayList<>();
+            for(ThemeStore.Theme icon:themes.list())if(ids==null||ids.contains(icon.id))selected.add(icon);
+            return "批量导出完成："+new StorageManager(this).exportIconLibrary(uri,includeApks,selected,this::postLog)+" 套图标";
+        },false);
     });
     private String materialTarget,materialThemeId;
     private final ActivityResultLauncher<String[]> materialPicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
@@ -105,7 +130,7 @@ public class MainActivity extends AppCompatActivity {
                             name=cursor.getString(0);
                         }
                     }
-                    store.put(uri,name,target!=null);success++;
+                    store.put(uri,name,true);success++;
                 }catch(Exception e){failed++;}
             }
             return "素材保存："+success+"，失败："+failed+"；请重新生成图标包";
@@ -114,7 +139,7 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Intent> exportPicker=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{picking=false;refresh();if(result.getResultCode()==RESULT_OK&&result.getData()!=null&&result.getData().getData()!=null){Uri uri=result.getData().getData();runTask(()->{long bytes=exporter.export(packs.getGeneratedApk(),uri);return "已导出："+format(bytes);},false);}});
     @Override protected void onCreate(Bundle state){
         SettingsDialog.applyAppearance(this);
-        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");exportLibraryApks=state.getBoolean("export_library_apks");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
+        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");exportLibraryApks=state.getBoolean("export_library_apks");batchExportIds=state.getStringArrayList("batch_export_ids");ArrayList<String> queue=state.getStringArrayList("package_queue");if(queue!=null)packageQueue.addAll(queue);queueInstall=state.getBoolean("queue_install");pendingPackage=state.getString("pending_package");pendingVersion=state.getLong("pending_version");queueSuccess=state.getInt("queue_success");queueFailed=state.getInt("queue_failed");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
         workspace=new WorkspaceLayout(this);
         workspace.onSettings(()->{if(!busy&&!picking)new SettingsDialog(this).show();});
         setContentView(workspace);
@@ -146,12 +171,17 @@ public class MainActivity extends AppCompatActivity {
         });
         restoreButton=button("从文件恢复主题",()->{picking=true;refresh();try{restorePicker.launch(new String[]{"application/zip","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
 
+        button("批量管理主题",this::batchProjects);
+        button("批量恢复主题",()->openMultiple(batchRestorePicker));
+
         panel=workspace.page(2);
         section("已导入图标");
         editorCatalog=new CatalogView(this,true);panel.addView(editorCatalog);
         iconSummary=text("",14);
+        button("批量管理图标资源",this::batchIcons);
         section("导入图标");
         importButton=button("导入图标 ZIP / MTZ",()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        button("批量导入 ZIP / MTZ",()->openMultiple(batchImportPicker));
         button("创建空白图标",this::createBlankIcon);
         folderButton=button("从文件夹导入",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         section("图标安装");
@@ -172,6 +202,7 @@ public class MainActivity extends AppCompatActivity {
         section("图片素材");
         assetsButton=button("新增 PNG 素材",()->{ThemeStore.Theme icon=themes.active();if(icon!=null)pickMaterials(icon,null);});
         materialCatalog=new CatalogView(this);panel.addView(materialCatalog);
+        button("批量删除素材",this::batchMaterials);
 
         panel=workspace.page(5);
         LinearLayout settingsTabs=new LinearLayout(this);panel.addView(settingsTabs);
@@ -191,7 +222,181 @@ public class MainActivity extends AppCompatActivity {
         showSettingsTab(false);
         panel=workspace.page(0);refreshButton=button(getString(R.string.refresh),this::refresh);
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
-        busy=MUTATION.get();workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
+        busy=MUTATION.get();picking=pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
+    }
+    private interface BatchItem<T>{void apply(T item)throws Exception;}
+    private <T> String runBatch(String title,List<T> items,java.util.function.Function<T,String> label,BatchItem<T> operation)
+    {
+        int success=0,failed=0;
+        for(T item:items){
+            String name=label.apply(item);
+            postLog(title+" "+(success+failed+1)+"/"+items.size()+"："+name);
+            try{operation.apply(item);success++;}
+            catch(Exception e){failed++;postLog("失败："+name+"；"+e.getMessage());}
+        }
+        return title+"：成功 "+success+"，失败 "+failed;
+    }
+    private void openMultiple(ActivityResultLauncher<String[]> picker)
+    {
+        picking=true;refresh();
+        try{picker.launch(new String[]{"*/*"});}
+        catch(Exception e){picking=false;refresh();append(e.getMessage());}
+    }
+    private String batchImport(List<Uri> uris,boolean projectsOnly)
+    {
+        return runBatch(projectsOnly?"恢复主题":"导入图标",uris,Uri::toString,uri->{
+            if(projectsOnly){projects.restore(uri);return;}
+            try(IconImportInspector.Result result=IconImportInspector.inspect(this,uri);java.io.InputStream input=new java.io.FileInputStream(result.archive)){
+                if(result.portable)new ThemeArchive(this).readArchive(input);
+                else themes.importZip(input,result.name,false);
+            }
+        });
+    }
+    private <T> void selectBatch(String title,List<T> items,java.util.function.Function<T,String> label,java.util.function.Consumer<List<T>> done)
+    {
+        if(busy||picking)return;
+        if(items.isEmpty()){Toast.makeText(this,"没有可操作的项目",Toast.LENGTH_SHORT).show();return;}
+        String[] labels=new String[items.size()];boolean[] checked=new boolean[items.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=label.apply(items.get(i));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setMultiChoiceItems(labels,checked,(d,w,v)->checked[w]=v)
+            .setNeutralButton("全选",null).setNegativeButton("取消",null).setPositiveButton("继续",null).create();
+        dialog.setOnShowListener(d->{
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+                boolean all=true;for(boolean value:checked)if(!value)all=false;
+                for(int i=0;i<checked.length;i++){checked[i]=!all;dialog.getListView().setItemChecked(i,!all);}
+            });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                List<T> selected=new ArrayList<>();for(int i=0;i<checked.length;i++)if(checked[i])selected.add(items.get(i));
+                if(selected.isEmpty()){Toast.makeText(this,"请至少选择一项",Toast.LENGTH_SHORT).show();return;}
+                dialog.dismiss();done.accept(selected);
+            });
+        });dialog.show();
+    }
+    private void batchIcons()
+    {
+        selectBatch("选择图标资源",themes.list(),icon->icon.name,selected->{
+            String[] actions={"批量构建 APK","批量安装 / 更新","批量卸载","批量导出 ZIP","批量导出 ZIP + 最新 APK","批量复制","批量删除"};
+            new AlertDialog.Builder(this).setTitle("已选 "+selected.size()+" 套").setItems(actions,(d,w)->{
+                if(w<=1||w==4){
+                    List<String> ready=new ArrayList<>();
+                    runTask(()->runBatch("构建",selected,icon->icon.name,icon->{
+                        packs.ensureBuilt(icon,this::postLog);
+                        if(packs.failedCount(icon)>0&&!new IconPreferences(this).allowPartial())throw new java.io.IOException("存在失败图标，请先检查或允许部分生成");
+                        ready.add(icon.id);
+                    }),false,()->{
+                        if(w==1)startPackageQueue(ready,true);
+                        else if(w==4)launchBatchExport(ready,true);
+                    });
+                }else if(w==2)startPackageQueue(selected.stream().map(icon->icon.id).collect(java.util.stream.Collectors.toList()),false);
+                else if(w==3)launchBatchExport(selected.stream().map(icon->icon.id).collect(java.util.stream.Collectors.toList()),false);
+                else if(w==5)runTask(()->runBatch("复制",selected,icon->icon.name,icon->themes.duplicate(icon,icon.name.length()>97?icon.name.substring(0,97)+" 副本":icon.name+" 副本")),false);
+                else new AlertDialog.Builder(this).setMessage("删除所选 "+selected.size()+" 套图标资源及其配置？已安装的 APK 保留。")
+                    .setNegativeButton("取消",null).setPositiveButton("删除",(a,b)->runTask(()->runBatch("删除",selected,icon->icon.name,icon->{themes.remove(icon);projects.unlinkIcon(icon.id);}),false)).show();
+            }).setNegativeButton("取消",null).show();
+        });
+    }
+    private void launchBatchExport(List<String> ids,boolean apks)
+    {
+        if(ids.isEmpty()){append("没有可导出的成功项目");return;}
+        batchExportIds=new ArrayList<>(ids);exportLibraryApks=apks;picking=true;refresh();
+        try{libraryPicker.launch("Iconomorph-SelectedIcons.zip");}
+        catch(Exception e){picking=false;batchExportIds=null;refresh();append(e.getMessage());}
+    }
+    private void batchProjects()
+    {
+        selectBatch("选择主题",projects.list(),project->project.name,selected->new AlertDialog.Builder(this).setTitle("批量主题操作")
+            .setItems(new String[]{"备份到文件夹","复制主题","删除主题"},(d,w)->{
+                if(w==0){
+                    batchExportIds=new ArrayList<>();for(CompleteThemeStore.Project project:selected)batchExportIds.add(project.id);
+                    picking=true;refresh();
+                    try{batchBackupFolder.launch(null);}catch(Exception e){picking=false;batchExportIds=null;refresh();append(e.getMessage());}
+                }else if(w==1)runTask(()->runBatch("复制主题",selected,project->project.name,project->projects.duplicate(project,project.name.length()>97?project.name.substring(0,97)+" 副本":project.name+" 副本")),false);
+                else new AlertDialog.Builder(this).setMessage("删除所选 "+selected.size()+" 个主题？独立图标资源保留。").setNegativeButton("取消",null)
+                    .setPositiveButton("删除",(a,b)->runTask(()->runBatch("删除主题",selected,project->project.name,projects::remove),false)).show();
+            }).setNegativeButton("取消",null).show());
+    }
+    private String backupProjects(Uri tree,List<String> ids)
+    {
+        List<CompleteThemeStore.Project> selected=new ArrayList<>();
+        for(CompleteThemeStore.Project project:projects.list())if(ids.contains(project.id))selected.add(project);
+        Uri parent=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,android.provider.DocumentsContract.getTreeDocumentId(tree));
+        return runBatch("备份主题",selected,project->project.name,project->{
+            Uri file=android.provider.DocumentsContract.createDocument(getContentResolver(),parent,"application/zip","Iconomorph-"+project.id+".zip");
+            if(file==null)throw new java.io.IOException("无法创建备份文件");
+            try{projects.backup(project,file);}catch(Exception e){try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),file);}catch(Exception ignored){}throw e;}
+        });
+    }
+    private void batchMaterials()
+    {
+        ThemeStore.Theme icon=themes.active();if(icon==null)return;
+        ThemeResources resources=new ThemeResources(icon);List<String> names=new ArrayList<>(resources.getIconNames());
+        if(resources.contains("icon_border.png"))names.add("icon_border.png");
+        selectBatch("选择要删除的素材",names,name->name,selected->new AlertDialog.Builder(this).setMessage("删除 "+selected.size()+" 张素材及相关引用？必需底板和蒙版不受影响。")
+            .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->runTask(()->{
+                MaterialStore store=new MaterialStore(this,icon);
+                return runBatch("删除素材",selected,name->name,store::remove);
+            },false)).show());
+    }
+    private ThemeStore.Theme iconById(String id)
+    {
+        for(ThemeStore.Theme icon:themes.list())if(icon.id.equals(id))return icon;
+        return null;
+    }
+    private void startPackageQueue(List<String> ids,boolean install)
+    {
+        if(ids.isEmpty()){append("没有可操作的图标包");return;}
+        new AlertDialog.Builder(this).setTitle(install?"批量安装 / 更新":"批量卸载")
+            .setMessage("系统将逐个处理 "+ids.size()+" 个图标包，每个包仍需系统确认。")
+            .setNegativeButton("取消",null).setPositiveButton("开始",(d,w)->{
+                packageQueue.clear();packageQueue.addAll(ids);queueInstall=install;queueSuccess=0;queueFailed=0;pendingPackage=null;
+                nextPackageStep();
+            }).show();
+    }
+    private void nextPackageStep()
+    {
+        if(isFinishing()||isDestroyed())return;
+        if(queueInstall&&!installer.canInstall()){
+            new AlertDialog.Builder(this).setMessage("请先允许安装未知来源应用，再重新执行批量安装。")
+                .setNegativeButton("取消",null).setPositiveButton("授权",(d,w)->installer.requestPermission()).show();
+            packageQueue.clear();return;
+        }
+        while(!packageQueue.isEmpty()){
+            ThemeStore.Theme icon=iconById(packageQueue.removeFirst());
+            if(icon==null){queueFailed++;continue;}
+            String pkg=PackManager.packageFor(icon);
+            try{
+                Intent intent;
+                if(queueInstall){
+                    java.io.File apk=packs.generatedApk(icon);
+                    if(!apk.isFile())throw new java.io.IOException("APK 不存在");
+                    PackageInfo archive=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),0);
+                    if(archive==null||!pkg.equals(archive.packageName))throw new java.io.IOException("APK 包名校验失败");
+                    pendingVersion=android.os.Build.VERSION.SDK_INT>=28?archive.getLongVersionCode():archive.versionCode;
+                    Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".fileprovider",apk);
+                    intent=new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    intent.setClipData(android.content.ClipData.newRawUri("APK",uri));
+                }else{
+                    try{getPackageManager().getPackageInfo(pkg,0);}catch(android.content.pm.PackageManager.NameNotFoundException e){queueSuccess++;continue;}
+                    intent=new Intent(Intent.ACTION_DELETE,Uri.parse("package:"+pkg));
+                }
+                intent.putExtra(Intent.EXTRA_RETURN_RESULT,true);
+                pendingPackage=pkg;picking=true;refresh();packageAction.launch(intent);return;
+            }catch(Exception e){queueFailed++;pendingPackage=null;picking=false;append("操作失败："+icon.name+"；"+e.getMessage());}
+        }
+        picking=false;refresh();append("批量"+(queueInstall?"安装":"卸载")+"结束：状态符合 "+queueSuccess+"，失败或取消 "+queueFailed);
+    }
+    private void finishPackageStep()
+    {
+        String pkg=pendingPackage;pendingPackage=null;picking=false;
+        if(pkg!=null){
+            boolean installed=false;long version=0;
+            try{PackageInfo info=getPackageManager().getPackageInfo(pkg,0);installed=true;version=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+            if(queueInstall?installed&&version>=pendingVersion:!installed)queueSuccess++;else queueFailed++;
+        }
+        refresh();
+        if(packageQueue.isEmpty()){nextPackageStep();return;}
+        new AlertDialog.Builder(this).setTitle("继续批量操作？").setMessage("状态符合 "+queueSuccess+"，失败或取消 "+queueFailed+"，剩余 "+packageQueue.size())
+            .setNegativeButton("停止",(d,w)->{packageQueue.clear();append("已停止批量操作");}).setPositiveButton("继续",(d,w)->nextPackageStep()).show();
     }
     private void confirmFolderImport(Uri uri)
     {
@@ -207,7 +412,7 @@ public class MainActivity extends AppCompatActivity {
         catch(Exception e){picking=false;materialTarget=null;materialThemeId=null;refresh();append(e.getMessage());}
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
+        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);state.putStringArrayList("batch_export_ids",batchExportIds);state.putStringArrayList("package_queue",new ArrayList<>(packageQueue));state.putBoolean("queue_install",queueInstall);state.putString("pending_package",pendingPackage);state.putLong("pending_version",pendingVersion);state.putInt("queue_success",queueSuccess);state.putInt("queue_failed",queueFailed);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
     }
     private void showDefaultScale()
     {
@@ -315,7 +520,7 @@ public class MainActivity extends AppCompatActivity {
     {
         if(themes.list().isEmpty()){Toast.makeText(this,"没有可导出的图标资源",Toast.LENGTH_SHORT).show();return;}
         new AlertDialog.Builder(this).setTitle("批量导出图标资源").setItems(new String[]{"全部图标素材及配置（ZIP）","素材及配置 + 已生成且验签通过的 APK"},(d,w)->{
-            exportLibraryApks=w==1;
+            batchExportIds=null;exportLibraryApks=w==1;
             new AlertDialog.Builder(this).setMessage("导出合集 ZIP。每套资源为独立 ZIP，可解压后单独导入；不包含主题项目或签名私钥。"+(exportLibraryApks?"\nAPK 为现有构建产物，不重新生成，可能不是最新版本。":""))
                 .setNegativeButton("取消",null).setPositiveButton("导出",(a,b)->{picking=true;refresh();try{libraryPicker.launch("Iconomorph-IconLibrary.zip");}catch(Exception e){picking=false;refresh();append(e.getMessage());}}).show();
         }).setNegativeButton("取消",null).show();
