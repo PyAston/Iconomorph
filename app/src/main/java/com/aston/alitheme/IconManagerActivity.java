@@ -28,16 +28,19 @@ public class IconManagerActivity extends AppCompatActivity {
     private BaseAdapter adapter;
     private AppScanner.AppEntry pending;
     private boolean importing;
+    private final java.util.concurrent.ExecutorService importExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
     private ThemeStore.Theme selectedTheme;
     private final java.util.concurrent.ExecutorService previewExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Set<String> loadingPreviews=new HashSet<>();
+    private final Set<String> failedPreviews=new HashSet<>();
+    private final Map<String,java.util.List<java.lang.ref.WeakReference<ImageView>>> previewTargets=new HashMap<>();
     private int previewGeneration;
     private final String[] modes={"自动匹配","手动指定素材","强制合成","保留原生（不加入映射）","自定义 PNG"};
-    private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{AppScanner.AppEntry app=pending;pending=null;if(uri==null||app==null)return;importing=true;try{config.importCustom(app,uri);changed();Toast.makeText(this,"自定义 PNG 已保存",Toast.LENGTH_SHORT).show();}catch(Exception e){error(e);}finally{importing=false;}});
+    private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{AppScanner.AppEntry app=pending;pending=null;if(uri==null||app==null)return;importCustomAsync(app,uri);});
     @Override protected void onCreate(Bundle state){super.onCreate(state);ThemeStore.Theme selected=new ThemeStore(this).active();if(selected==null){finish();return;}selectedTheme=selected;theme=new ThemeResources(selected);config=new IconConfig(this,selected);generator=new IconGenerator(this,selected);
         LinearLayout root=column();root.setPadding(dp(16),dp(16),dp(16),dp(16));setContentView(root);
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,i)->{androidx.core.graphics.Insets b=i.getInsets(WindowInsetsCompat.Type.systemBars());v.setPadding(b.left+dp(16),b.top+dp(16),b.right+dp(16),b.bottom+dp(16));return i;});
-        Button back=button("返回");root.addView(back);back.setOnClickListener(v->finish());TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
+        Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索名称 / 包名 / Activity");root.addView(search);filter=new Spinner(this);setOptions(filter,new String[]{"全部应用","原版专属","自动 / 强制合成","手动配置","保留原生"});root.addView(filter);count=label("",14);root.addView(count);
         ListView list=new ListView(this);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         all.addAll(new AppScanner(this).scan());all.removeIf(a->PackManager.PACKAGE_NAME.equals(a.packageName));
@@ -46,15 +49,42 @@ public class IconManagerActivity extends AppCompatActivity {
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){applyFilter();}public void afterTextChanged(Editable e){}});
         filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyFilter();}public void onNothingSelected(AdapterView<?> p){}});applyFilter();
     }
+    private void importCustomAsync(AppScanner.AppEntry app,android.net.Uri uri)
+    {
+        if(importing || config==null || importExecutor.isShutdown())return;
+        importing=true;
+        importExecutor.execute(()->{
+            Exception failure=null;
+            try{config.importCustom(app,uri);}catch(Exception e){failure=e;}
+            Exception result=failure;
+            runOnUiThread(()->{
+                importing=false;
+                if(isDestroyed()||isFinishing())return;
+                if(result!=null)error(result);
+                else{changed();Toast.makeText(this,"自定义 PNG 已保存",Toast.LENGTH_SHORT).show();}
+            });
+        });
+    }
+
+    @Override public void onBackPressed()
+    {
+        if(importing){Toast.makeText(this,"正在导入图片",Toast.LENGTH_SHORT).show();return;}
+        super.onBackPressed();
+    }
+
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);return t;}
     private Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);return b;}
     private void setOptions(Spinner s,String[] choices){ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);}
     private void applyFilter(){if(adapter==null)return;String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);int f=filter.getSelectedItemPosition();visible.clear();for(AppScanner.AppEntry a:all){int mode=config.getMode(a);boolean match=generator.isMatched(a);if(!(a.name+" "+a.packageName+" "+a.activityName).toLowerCase(Locale.ROOT).contains(q))continue;if(f==1&&!(mode==IconConfig.AUTO&&match)||f==2&&!(mode==IconConfig.GENERATED||mode==IconConfig.AUTO&&!match)||f==3&&mode==IconConfig.AUTO||f==4&&mode!=IconConfig.ORIGINAL)continue;visible.add(a);}count.setText("显示 "+visible.size()+" / "+all.size()+" 个启动入口");adapter.notifyDataSetChanged();}
-    private View row(AppScanner.AppEntry a){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(6),dp(7),dp(6),dp(7));ImageView image=new ImageView(this);row.addView(image,new LinearLayout.LayoutParams(dp(56),dp(56)));String key=a.getComponent();Bitmap b=previews.get(key);image.setImageBitmap(b);if(b==null)loadPreview(a,image,key);LinearLayout details=column();details.setPadding(dp(12),0,0,0);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));details.addView(label(a.name,17));details.addView(label(a.packageName,12));details.addView(label(config.getModeName(a)+" · "+generator.getSourceName(a),12));return row;}
+    private View row(AppScanner.AppEntry a){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(6),dp(7),dp(6),dp(7));ImageView image=new ImageView(this);row.addView(image,new LinearLayout.LayoutParams(dp(56),dp(56)));String key=a.getComponent();Bitmap b=previews.get(key);image.setImageBitmap(b);image.setTag(key);if(b==null){image.setImageResource(R.drawable.iconomorph_launcher);loadPreview(a,image,key);}LinearLayout details=column();details.setPadding(dp(12),0,0,0);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));details.addView(label(a.name,17));details.addView(label(a.packageName,12));details.addView(label(config.getModeName(a)+" · "+generator.getSourceName(a),12));return row;}
     private void loadPreview(AppScanner.AppEntry app,ImageView image,String key)
     {
+        if (failedPreviews.contains(key) || previewExecutor.isShutdown()) return;
+        java.util.List<java.lang.ref.WeakReference<ImageView>> targets=previewTargets.computeIfAbsent(key,k->new ArrayList<>());
+        targets.removeIf(ref->ref.get()==null);
+        targets.add(new java.lang.ref.WeakReference<>(image));
         if (!loadingPreviews.add(key)) return;
         int generation=previewGeneration;
         previewExecutor.execute(()->{
@@ -89,16 +119,25 @@ public class IconManagerActivity extends AppCompatActivity {
                     return;
                 }
                 loadingPreviews.remove(key);
-                if(bitmap!=null)
+                java.util.List<java.lang.ref.WeakReference<ImageView>> targetsForKey=previewTargets.remove(key);
+                if(bitmap==null)
                 {
-                    previews.put(key,bitmap);
-                    image.setImageBitmap(bitmap);
-                    adapter.notifyDataSetChanged();
+                    failedPreviews.add(key);
+                    return;
+                }
+                previews.put(key,bitmap);
+                if(targetsForKey!=null)
+                {
+                    for(java.lang.ref.WeakReference<ImageView> ref:targetsForKey)
+                    {
+                        ImageView target=ref.get();
+                        if(target!=null && key.equals(target.getTag()))target.setImageBitmap(bitmap);
+                    }
                 }
             });
         });
     }
-    private void changed(){previewGeneration++;loadingPreviews.clear();previews.evictAll();applyFilter();}
+    private void changed(){previewGeneration++;loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();previews.evictAll();applyFilter();}
     private void error(Exception e){Toast.makeText(this,"操作失败："+e.getMessage(),Toast.LENGTH_LONG).show();}
     private void edit(AppScanner.AppEntry app){
         if(importing)return;ScrollView scroll=new ScrollView(this);LinearLayout content=column();content.setPadding(dp(18),dp(8),dp(18),dp(8));scroll.addView(content);content.addView(label(app.packageName+"\n"+app.activityName,12));
@@ -123,5 +162,5 @@ public class IconManagerActivity extends AppCompatActivity {
     private void chooseMaterial(Selection callback){List<String> allNames=theme.getIconNames(),names=new ArrayList<>(allNames);LinearLayout content=column();content.setPadding(dp(12),dp(8),dp(12),dp(8));EditText query=new EditText(this);query.setSingleLine(true);query.setHint("搜索素材文件名");content.addView(query);ListView list=new ListView(this);content.addView(list,new LinearLayout.LayoutParams(-1,dp(380)));LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(8*1024*1024){@Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}};
         BaseAdapter a=new BaseAdapter(){public int getCount(){return names.size();}public Object getItem(int p){return names.get(p);}public long getItemId(int p){return p;}public View getView(int p,View old,ViewGroup parent){String name=names.get(p);LinearLayout row=new LinearLayout(IconManagerActivity.this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);ImageView icon=new ImageView(IconManagerActivity.this);row.addView(icon,new LinearLayout.LayoutParams(dp(52),dp(52)));Bitmap b=cache.get(name);if(b==null){b=theme.getThumbnail(name,128);if(b!=null)cache.put(name,b);}icon.setImageBitmap(b);TextView text=label(name,13);text.setPadding(dp(8),0,0,0);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));return row;}};list.setAdapter(a);AlertDialog dlg=new AlertDialog.Builder(this).setTitle("选择原版素材").setView(content).setNegativeButton("取消",null).create();list.setOnItemClickListener((p,v,pos,id)->{callback.select(names.get(pos));dlg.dismiss();});query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int after){}public void onTextChanged(CharSequence s,int st,int before,int c){names.clear();String q=s.toString().toLowerCase(Locale.ROOT);for(String n:allNames)if(n.toLowerCase(Locale.ROOT).contains(q))names.add(n);a.notifyDataSetChanged();}public void afterTextChanged(Editable e){}});dlg.setOnDismissListener(d->cache.evictAll());dlg.show();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(pending!=null)state.putString("pending",pending.getComponent());}
-    @Override protected void onDestroy(){previewGeneration++;previewExecutor.shutdownNow();loadingPreviews.clear();if(generator!=null)generator.release();previews.evictAll();super.onDestroy();}
+    @Override protected void onDestroy(){previewGeneration++;previewExecutor.shutdownNow();importExecutor.shutdown();loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();if(generator!=null)generator.release();previews.evictAll();super.onDestroy();}
 }
