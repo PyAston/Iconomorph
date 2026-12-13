@@ -29,19 +29,34 @@ final class CatalogView extends LinearLayout
         @Override protected int sizeOf(String key,Bitmap bitmap){return bitmap.getAllocationByteCount();}
     };
     private final EditText search;
+    private final boolean compact;
+    private final TextView empty;
+    private final FrameLayout gridFrame;
     private final GridView grid;
     private final BaseAdapter adapter;
     private final TextView count;
 
-    CatalogView(Context context)
+    CatalogView(Context context){this(context,false);}
+    CatalogView(Context context,boolean compact)
     {
-        super(context);setOrientation(VERTICAL);
+        super(context);this.compact=compact;setOrientation(VERTICAL);
         search=new EditText(context);search.setSingleLine(true);search.setHint(R.string.search_name);addView(search);
         count=new TextView(context);addView(count);
-        grid=new GridView(context);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(144));
+        grid=new GridView(context);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(compact?104:144));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(8));grid.setVerticalSpacing(dp(8));
         grid.setNestedScrollingEnabled(true);
-        addView(grid,new LayoutParams(-1,dp(384)));
+        gridFrame=new FrameLayout(context);
+        android.graphics.drawable.GradientDrawable outline=new android.graphics.drawable.GradientDrawable();
+        outline.setColor(android.graphics.Color.TRANSPARENT);outline.setCornerRadius(dp(12));
+        android.util.TypedValue color=new android.util.TypedValue();
+        context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline,color,true);
+        outline.setStroke(dp(1),color.resourceId!=0?androidx.core.content.ContextCompat.getColor(context,color.resourceId):color.data);
+        gridFrame.setBackground(outline);gridFrame.setPadding(dp(8),dp(8),dp(8),dp(8));
+        gridFrame.addView(grid,new FrameLayout.LayoutParams(-1,dp(384)));
+        empty=new TextView(context);empty.setText(R.string.empty_catalog);empty.setGravity(Gravity.CENTER);
+        gridFrame.addView(empty,new FrameLayout.LayoutParams(-1,dp(56)));
+        addView(gridFrame,new LayoutParams(-1,-2));
+        gridFrame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)resizeGrid();});
         adapter=new BaseAdapter(){
             public int getCount(){return visible.size();}
             public Object getItem(int p){return visible.get(p);}
@@ -69,6 +84,22 @@ final class CatalogView extends LinearLayout
         for(Item item:items)if((item.title+" "+item.subtitle).toLowerCase(Locale.ROOT).contains(query))visible.add(item);
         count.setText("显示 "+visible.size()+" / "+items.size());
         adapter.notifyDataSetChanged();
+        resizeGrid();
+    }
+
+    private void resizeGrid()
+    {
+        boolean hasItems=!visible.isEmpty();
+        empty.setVisibility(hasItems?View.GONE:View.VISIBLE);
+        grid.setVisibility(hasItems?View.VISIBLE:View.GONE);
+        search.setVisibility(items.isEmpty()?View.GONE:View.VISIBLE);
+        int width=gridFrame.getWidth()-gridFrame.getPaddingLeft()-gridFrame.getPaddingRight();
+        if(width<=0)width=dp(Math.max(100,getResources().getConfiguration().screenWidthDp-64));
+        int columns=Math.max(1,(width+dp(8))/(dp(compact?104:144)+dp(8)));
+        int rows=(visible.size()+columns-1)/columns;
+        int height=Math.min(3,Math.max(1,rows))*dp(compact?112:164)+Math.max(0,Math.min(3,rows)-1)*dp(8);
+        android.view.ViewGroup.LayoutParams lp=grid.getLayoutParams();
+        if(lp.height!=height){lp.height=height;grid.setLayoutParams(lp);}
     }
 
     private static final class Holder
@@ -86,13 +117,13 @@ final class CatalogView extends LinearLayout
             card=(MaterialCardView)old;holder=(Holder)card.getTag();
         }else{
             card=new MaterialCardView(getContext());card.setRadius(dp(18));card.setCardElevation(0);card.setStrokeWidth(dp(1));
-            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(164)));
+            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(compact?112:164)));
             LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);content.setGravity(Gravity.CENTER);
             content.setPadding(dp(8),dp(8),dp(8),dp(8));
             ImageView image=new ImageView(getContext());image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            content.addView(image,new LayoutParams(dp(76),dp(76)));
+            content.addView(image,new LayoutParams(dp(compact?44:76),dp(compact?44:76)));
             TextView title=new TextView(getContext()),subtitle=new TextView(getContext());
-            title.setTextSize(14);subtitle.setTextSize(11);
+            title.setTextSize(compact?12:14);subtitle.setTextSize(11);
             for(TextView t:new TextView[]{title,subtitle}){
                 t.setGravity(Gravity.CENTER);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 content.addView(t,new LayoutParams(-1,-2));

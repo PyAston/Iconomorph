@@ -28,7 +28,9 @@ public class MainActivity extends AppCompatActivity {
     private WorkspaceLayout workspace;
     private TextView themeSummary,iconSummary,compositionSummary,materialSummary,packSummary;
     private Button dashboardBuild;
-    private CatalogView themeCatalog,materialCatalog,packCatalog;
+    private CatalogView themeCatalog,editorCatalog,materialCatalog,packCatalog;
+    private Button editorBuild,editorInstall,editorExport,editorPark;
+    private TextView editorStatus;
     private LinearLayout compositionHost;
     private CompositionDialog compositionEditor;
     private String editorThemeId;
@@ -90,10 +92,8 @@ public class MainActivity extends AppCompatActivity {
 
         panel=workspace.page(1);
         section(getString(R.string.active_theme));themeSummary=text("",16);
-        themeCatalog=new CatalogView(this);panel.addView(themeCatalog);
-        section(getString(R.string.create_import));
-        importButton=button(getString(R.string.import_zip),()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
-        folderButton=button(getString(R.string.import_folder),()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        themeCatalog=new CatalogView(this,true);panel.addView(themeCatalog);
+        section(getString(R.string.create_theme));
         templateButton=button(getString(R.string.template),()->runTask(()->{themes.createTemplate("自定义主题");return "模板已创建";},false));
         panel=workspace.page(1);section(getString(R.string.edit_theme));
         renameButton=button(getString(R.string.rename_theme),()->editThemeName(false));
@@ -108,8 +108,21 @@ public class MainActivity extends AppCompatActivity {
         packCatalog=new CatalogView(this);panel.addView(packCatalog);
         panel=workspace.page(1);section(getString(R.string.delete_theme));
         deleteButton=button(getString(R.string.delete_theme),this::deleteTheme);
-        panel=workspace.page(2);section(getString(R.string.edit_icons));iconSummary=text("",16);
+        panel=workspace.page(2);
+        section(getString(R.string.import_icons));
+        importButton=button(getString(R.string.import_zip),()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        folderButton=button(getString(R.string.import_folder),()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        section(getString(R.string.local_icon_sets));
+        editorCatalog=new CatalogView(this,true);panel.addView(editorCatalog);
+        iconSummary=text("",14);
+        section(getString(R.string.edit_icons));
         iconsButton=button(getString(R.string.manage_icons),()->startActivity(new Intent(this,IconManagerActivity.class)));
+        section(getString(R.string.build_section));
+        editorBuild=button(getString(R.string.build_install),()->buildButton.performClick());
+        editorInstall=button(getString(R.string.install),this::install);
+        editorExport=button(getString(R.string.export_apk),this::export);
+        editorPark=button(getString(R.string.theme_park),()->parkButton.performClick());
+        editorStatus=text("",14);
         panel=workspace.page(3);section(getString(R.string.render_config));compositionSummary=text("",16);
         scaleButton=button(getString(R.string.reload),()->{closeComposition();loadComposition();});
         compositionHost=new LinearLayout(this);compositionHost.setOrientation(LinearLayout.VERTICAL);panel.addView(compositionHost);
@@ -122,6 +135,7 @@ public class MainActivity extends AppCompatActivity {
         uninstallButton=button(getString(R.string.uninstall),()->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}});
         panel=workspace.page(0);refreshButton=button(getString(R.string.refresh),this::refresh);
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
+        workspace.onEditorBuild(()->{if(editorBuild.isEnabled())editorBuild.performClick();});
         workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();
     }
     private void confirmFolderImport(Uri uri)
@@ -181,9 +195,9 @@ public class MainActivity extends AppCompatActivity {
                 .setNegativeButton("取消",null).setPositiveButton("安装",(d,w)->install()).show();
     }
     private void postLog(String s){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())append(s);});}
-    private void append(String s){if(log!=null){log.append(String.valueOf(s)+"\n");if(log.length()>16000)log.setText(log.getText().subSequence(log.length()-12000,log.length()));}}
+    private void append(String s){if(editorStatus!=null)editorStatus.setText(String.valueOf(s));if(log!=null){log.append(String.valueOf(s)+"\n");if(log.length()>16000)log.setText(log.getText().subSequence(log.length()-12000,log.length()));}}
     private String format(long bytes){return bytes>=1048576?String.format(Locale.ROOT,"%.2f MB",bytes/1048576.0):bytes>=1024?String.format(Locale.ROOT,"%.2f KB",bytes/1024.0):bytes+" B";}
-    private void refresh(){if(status==null||progress==null)return;ThemeStore.Theme active=themes.active();boolean enabled=!busy&&!picking;boolean generated=packs.hasGeneratedApk();PackageInfo installed=packs.getInstalledInfo();String installedLabel=installed==null?"未安装":String.valueOf(installed.applicationInfo==null?PackManager.PACKAGE_NAME:installed.applicationInfo.loadLabel(getPackageManager()))+" / "+packs.getInstalledVersionCode();status.setText("当前素材："+(active==null?"未导入":active.name+"（"+new ThemeResources(active).getCount()+" PNG）")+"\n已安装图标包："+installedLabel+"\n本地生成："+(generated?packs.getGeneratedThemeName()+" / "+packs.getMappingCount()+" 个映射 / "+packs.getFailedCount()+" 个失败 / "+format(packs.getGeneratedApkSize()):"无")+"\n应用变更："+(busy?"处理中…":packs.getAppChangeStatus())+"\n生成数据占用："+(busy?"处理中…":format(packs.getCacheSize())));updatePageSummaries(active,installedLabel,generated);refreshCatalogs();if(workspace.selected()==3){if(busy||picking)closeComposition();else loadComposition();}dashboardBuild.setEnabled(enabled&&active!=null);importButton.setEnabled(enabled);folderButton.setEnabled(enabled);templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);backupButton.setEnabled(enabled&&active!=null);restoreButton.setEnabled(enabled);renameButton.setEnabled(enabled&&active!=null);copyButton.setEnabled(enabled&&active!=null);deleteButton.setEnabled(enabled&&active!=null);iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);buildButton.setEnabled(enabled&&active!=null);installButton.setEnabled(enabled&&generated);exportButton.setEnabled(enabled&&generated);clearButton.setEnabled(enabled);uninstallButton.setEnabled(enabled&&installed!=null);parkButton.setEnabled(enabled);refreshButton.setEnabled(enabled);progress.setVisibility(busy?View.VISIBLE:View.GONE);}
+    private void refresh(){if(status==null||progress==null)return;ThemeStore.Theme active=themes.active();boolean enabled=!busy&&!picking;boolean generated=packs.hasGeneratedApk();PackageInfo installed=packs.getInstalledInfo();String installedLabel=installed==null?"未安装":String.valueOf(installed.applicationInfo==null?PackManager.PACKAGE_NAME:installed.applicationInfo.loadLabel(getPackageManager()))+" / "+packs.getInstalledVersionCode();status.setText("当前素材："+(active==null?"未导入":active.name+"（"+new ThemeResources(active).getCount()+" PNG）")+"\n已安装图标包："+installedLabel+"\n本地生成："+(generated?packs.getGeneratedThemeName()+" / "+packs.getMappingCount()+" 个映射 / "+packs.getFailedCount()+" 个失败 / "+format(packs.getGeneratedApkSize()):"无")+"\n应用变更："+(busy?"处理中…":packs.getAppChangeStatus())+"\n生成数据占用："+(busy?"处理中…":format(packs.getCacheSize())));updatePageSummaries(active,installedLabel,generated);refreshCatalogs();if(workspace.selected()==3){if(busy||picking)closeComposition();else loadComposition();}dashboardBuild.setEnabled(enabled&&active!=null);editorBuild.setEnabled(enabled&&active!=null);editorInstall.setEnabled(enabled&&generated);editorExport.setEnabled(enabled&&generated);editorPark.setEnabled(enabled);workspace.setEditorBuildEnabled(enabled&&active!=null);if(busy)editorStatus.setText("处理中…");importButton.setEnabled(enabled);folderButton.setEnabled(enabled);templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);backupButton.setEnabled(enabled&&active!=null);restoreButton.setEnabled(enabled);renameButton.setEnabled(enabled&&active!=null);copyButton.setEnabled(enabled&&active!=null);deleteButton.setEnabled(enabled&&active!=null);iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);buildButton.setEnabled(enabled&&active!=null);installButton.setEnabled(enabled&&generated);exportButton.setEnabled(enabled&&generated);clearButton.setEnabled(enabled);uninstallButton.setEnabled(enabled&&installed!=null);parkButton.setEnabled(enabled);refreshButton.setEnabled(enabled);progress.setVisibility(busy?View.VISIBLE:View.GONE);}
     private void closeComposition()
     {
         if(compositionEditor!=null)compositionEditor.close();
@@ -205,11 +219,11 @@ public class MainActivity extends AppCompatActivity {
 
     private void refreshCatalogs()
     {
-        if(workspace==null||themeCatalog==null||materialCatalog==null||packCatalog==null)return;
+        if(workspace==null||themeCatalog==null||editorCatalog==null||materialCatalog==null||packCatalog==null)return;
         int page=workspace.selected();
         ThemeStore.Theme active=themes.active();
         List<CatalogView.Item> items=new ArrayList<>();
-        if(page==1){
+        if(page==1||page==2){
             for(ThemeStore.Theme theme:themes.list()){
                 ThemeResources resources=new ThemeResources(theme);
                 boolean selected=active!=null&&active.id.equals(theme.id);
@@ -218,7 +232,7 @@ public class MainActivity extends AppCompatActivity {
                     themes.select(theme);append("当前主题："+theme.name);refresh();
                 }));
             }
-            themeCatalog.submit(items);
+            if(page==1)themeCatalog.submit(items);else editorCatalog.submit(items);
         }else if(page==4){
             if(active!=null){
                 ThemeResources resources=new ThemeResources(active);

@@ -8,7 +8,7 @@
     <string name="nav_packs">图标包</string>
     <string name="sub_home">管理当前主题与生成状态</string>
     <string name="sub_themes">创建、导入与维护主题</string>
-    <string name="sub_apps">浏览和配置设备应用图标</string>
+    <string name="sub_apps">导入、选择、编辑并生成图标包</string>
     <string name="sub_layers">调整图层与渲染参数</string>
     <string name="sub_materials">编辑用户提供的图片素材</string>
     <string name="sub_packs">构建、安装与维护独立图标包</string>
@@ -48,8 +48,8 @@
     <string name="logs">运行日志</string>
     <string name="active_theme">当前主题</string>
     <string name="create_import">创建与导入</string>
-    <string name="import_zip">导入主题 ZIP</string>
-    <string name="import_folder">从父文件夹批量导入主题</string>
+    <string name="import_zip">导入图标 ZIP</string>
+    <string name="import_folder">从文件夹导入</string>
     <string name="template">创建空白主题模板</string>
     <string name="edit_theme">编辑当前主题</string>
     <string name="rename_theme">重命名当前主题</string>
@@ -78,6 +78,10 @@
     <string name="nav_editor">图标编辑</string>
     <string name="nav_publish">发布管理</string>
     <string name="add_materials">新增 PNG 素材</string>
-    <string name="batch_folder_help">请选择父目录 A。每个直接子文件夹 B 对应一套主题，B 内直接存放 PNG（必须包含 icon_pattern.png 和 icon_mask.png），以 B 的文件夹名称为主题名。同名主题跳过，不支持更深层目录。</string>
+    <string name="batch_folder_help">可选择直接存放 PNG 的图标文件夹，也可选择包含多个图标文件夹的父目录。自动识别单套或批量导入，使用文件夹名称命名。同名跳过，不扫描更深层级。</string>
     <string name="batch_folder_result">批量导入完成：成功 %1$d，跳过 %2$d，失败 %3$d。详情见运行日志。</string>
+    <string name="create_theme">创建主题</string>
+    <string name="import_icons">导入图标</string>
+    <string name="local_icon_sets">本地图标主题</string>
+    <string name="empty_catalog">暂无内容</string>
 </resources>

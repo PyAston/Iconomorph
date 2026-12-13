@@ -108,6 +108,7 @@ public final class ThemeStore {
         String[] columns={"document_id","_display_name","mime_type"};
         List<FolderEntry> folders=new ArrayList<>();
         int entries=0;
+        boolean hasDirectPng=false;
         try(android.database.Cursor cursor=context.getContentResolver().query(children,columns,null,null,null)){
             if(cursor==null)throw new IOException("无法读取父目录");
             while(cursor.moveToNext()){
@@ -115,15 +116,25 @@ public final class ThemeStore {
                 String name=cursor.getString(1);
                 if(name==null||name.startsWith(".")||name.equals("__MACOSX"))continue;
                 if("vnd.android.document/directory".equals(cursor.getString(2)))folders.add(new FolderEntry(cursor.getString(0),name));
+                else if(name.toLowerCase(Locale.ROOT).endsWith(".png"))hasDirectPng=true;
                 if(folders.size()>200)throw new IOException("一次最多导入200个主题目录");
             }
         }
-        if(folders.isEmpty())throw new IOException("没有找到直接子文件夹，请选择主题集合的父目录");
+        if(hasDirectPng&&folders.isEmpty()){
+            Uri document=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,parent);
+            String name=null;
+            try(android.database.Cursor cursor=context.getContentResolver().query(document,new String[]{"_display_name"},null,null,null)){
+                if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);
+            }
+            if(name==null||name.trim().isEmpty())throw new IOException("无法读取所选文件夹名称");
+            folders.add(new FolderEntry(parent,name));
+        }
+        if(folders.isEmpty())throw new IOException("所选目录没有 PNG 或直接子文件夹");
+        if(hasDirectPng&&!(folders.size()==1&&folders.get(0).id.equals(parent))&&log!=null)log.accept("父目录中的散落 PNG 已忽略，仅导入直接子文件夹");
         folders.sort(Comparator.comparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
         Set<String> existing=new HashSet<>();
         for(Theme theme:list())existing.add(theme.name.toLowerCase(Locale.ROOT));
         Theme first=null;
-        Theme previous=active();
         BatchImportResult result=new BatchImportResult();
         for(FolderEntry folder:folders){
             if(existing.contains(folder.name.toLowerCase(Locale.ROOT))){
@@ -140,7 +151,7 @@ public final class ThemeStore {
                 if(log!=null)log.accept("导入失败："+folder.name+"；"+e.getMessage());
             }
         }
-        if(previous==null&&first!=null)select(first);
+        if(first!=null)select(first);
         return result;
     }
 
