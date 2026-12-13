@@ -50,12 +50,12 @@ public class IconManagerActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state){super.onCreate(state);ThemeStore.Theme selected=new ThemeStore(this).active();if(selected==null){finish();return;}selectedTheme=selected;theme=new ThemeResources(selected);config=new IconConfig(this,selected);generator=new IconGenerator(this,selected);
         LinearLayout root=column();root.setPadding(dp(16),dp(16),dp(16),dp(16));setContentView(root);
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,i)->{androidx.core.graphics.Insets b=i.getInsets(WindowInsetsCompat.Type.systemBars());v.setPadding(b.left+dp(16),b.top+dp(16),b.right+dp(16),b.bottom+dp(16));return i;});
-        Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());Button batch=button("批量设置当前筛选结果");root.addView(batch);batch.setText("批量设置（长按选择应用）");batch.setOnClickListener(v->batchEdit());Button clearSelection=button("清除选中");root.addView(clearSelection);clearSelection.setOnClickListener(v->{selectedApps.clear();applyFilter();});TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
+        Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());Button batch=button("批量设置当前筛选结果");root.addView(batch);batch.setText("设置选中应用");batch.setOnClickListener(v->batchEdit());Button clearSelection=button("清除选中");root.addView(clearSelection);clearSelection.setOnClickListener(v->{selectedApps.clear();applyFilter();});Button selectAll=button("全选筛选结果");root.addView(selectAll);selectAll.setOnClickListener(v->{for(AppScanner.AppEntry app:visible)selectedApps.add(app.getComponent());applyFilter();});Button editOne=button("编辑选中应用");root.addView(editOne);editOne.setOnClickListener(v->{if(selectedApps.size()!=1){Toast.makeText(this,"请选择一个应用",Toast.LENGTH_SHORT).show();return;}for(AppScanner.AppEntry app:all)if(selectedApps.contains(app.getComponent())){edit(app);break;}});TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索名称 / 包名 / Activity");root.addView(search);filter=new Spinner(this);setOptions(filter,new String[]{"全部应用","原版专属","自动 / 强制合成","手动配置","保留原生"});root.addView(filter);count=label("",14);root.addView(count);
         GridView list=new GridView(this);list.setNumColumns(GridView.AUTO_FIT);list.setColumnWidth(dp(136));list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);list.setHorizontalSpacing(dp(8));list.setVerticalSpacing(dp(8));list.setGravity(android.view.Gravity.CENTER);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         all.addAll(new AppScanner(this).scan());all.removeIf(a->PackManager.isManagedPackage(a.packageName));
         if(state!=null){String key=state.getString("pending");for(AppScanner.AppEntry a:all)if(a.getComponent().equals(key))pending=a;}
-        adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int p){return visible.get(p);}public long getItemId(int p){return p;}public View getView(int p,View convert,ViewGroup parent){AppScanner.AppEntry a=visible.get(p);return row(a,convert);}};list.setAdapter(adapter);list.setOnItemClickListener((parent,v,p,id)->{if(selectedApps.isEmpty())edit(visible.get(p));else toggleSelection(visible.get(p));});list.setOnItemLongClickListener((parent,v,p,id)->{toggleSelection(visible.get(p));return true;});
+        adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int p){return visible.get(p);}public long getItemId(int p){return p;}public View getView(int p,View convert,ViewGroup parent){AppScanner.AppEntry a=visible.get(p);return row(a,convert);}};list.setAdapter(adapter);list.setOnItemClickListener((parent,v,p,id)->{if(!importing)toggleSelection(visible.get(p));});
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){applyFilter();}public void afterTextChanged(Editable e){}});
         filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyFilter();}public void onNothingSelected(AdapterView<?> p){}});applyFilter();
     }
@@ -187,8 +187,8 @@ public class IconManagerActivity extends AppCompatActivity {
     private void batchEdit(){
         if(importing)return;
         List<AppScanner.AppEntry> targets=new ArrayList<>();
-        if(selectedApps.isEmpty())targets.addAll(visible);else for(AppScanner.AppEntry app:all)if(selectedApps.contains(app.getComponent()))targets.add(app);
-        if(targets.isEmpty())return;
+        for(AppScanner.AppEntry app:all)if(selectedApps.contains(app.getComponent()))targets.add(app);
+        if(targets.isEmpty()){Toast.makeText(this,"请先选择应用",Toast.LENGTH_SHORT).show();return;}
         String[] choices={"恢复默认配置","强制合成","保留原生","统一指定素材"};
         new AlertDialog.Builder(this).setTitle("批量设置 "+targets.size()+" 个启动入口").setItems(choices,(d,w)->{
             if(w==3){chooseMaterial(name->{

@@ -57,7 +57,10 @@ public class MainActivity extends AppCompatActivity {
     private WorkspaceLayout workspace;
     private TextView iconSummary,compositionSummary,materialSummary,packSummary;
     private Button dashboardBuild;
-    private CatalogView editorCatalog,materialCatalog;
+    private CatalogView editorCatalog,materialCatalog,projectCatalog;
+    private final Set<String> chosenIcons=new LinkedHashSet<>(),chosenProjects=new LinkedHashSet<>(),chosenMaterials=new LinkedHashSet<>();
+    private String materialSelectionId="";
+    private final List<Button> iconSingle=new ArrayList<>(),iconMulti=new ArrayList<>(),projectSingle=new ArrayList<>(),projectMulti=new ArrayList<>(),materialSingle=new ArrayList<>(),materialMulti=new ArrayList<>();
     private Button editorInstall,editorExport,editorPark;
     private TextView editorStatus;
     private LinearLayout compositionHost;
@@ -82,7 +85,7 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> importPicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)inspectIconImport(uri);});
     private final ActivityResultLauncher<String[]> batchImportPicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
         picking=false;refresh();if(uris==null||uris.isEmpty())return;
-        runTask(()->batchImport(uris,false),false);
+        if(uris.size()==1)inspectIconImport(uris.get(0));else runTask(()->batchImport(uris,false),false);
     });
     private final ActivityResultLauncher<String[]> batchRestorePicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
         picking=false;refresh();if(uris==null||uris.isEmpty())return;
@@ -139,7 +142,7 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Intent> exportPicker=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{picking=false;refresh();if(result.getResultCode()==RESULT_OK&&result.getData()!=null&&result.getData().getData()!=null){Uri uri=result.getData().getData();runTask(()->{long bytes=exporter.export(packs.getGeneratedApk(),uri);return "已导出："+format(bytes);},false);}});
     @Override protected void onCreate(Bundle state){
         SettingsDialog.applyAppearance(this);
-        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");exportLibraryApks=state.getBoolean("export_library_apks");batchExportIds=state.getStringArrayList("batch_export_ids");ArrayList<String> queue=state.getStringArrayList("package_queue");if(queue!=null)packageQueue.addAll(queue);queueInstall=state.getBoolean("queue_install");pendingPackage=state.getString("pending_package");pendingVersion=state.getLong("pending_version");queueSuccess=state.getInt("queue_success");queueFailed=state.getInt("queue_failed");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
+        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");exportLibraryApks=state.getBoolean("export_library_apks");restoreSelection(state,"chosen_icons",chosenIcons);restoreSelection(state,"chosen_projects",chosenProjects);restoreSelection(state,"chosen_materials",chosenMaterials);materialSelectionId=state.getString("material_selection_id","");batchExportIds=state.getStringArrayList("batch_export_ids");ArrayList<String> queue=state.getStringArrayList("package_queue");if(queue!=null)packageQueue.addAll(queue);queueInstall=state.getBoolean("queue_install");pendingPackage=state.getString("pending_package");pendingVersion=state.getLong("pending_version");queueSuccess=state.getInt("queue_success");queueFailed=state.getInt("queue_failed");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
         workspace=new WorkspaceLayout(this);
         workspace.onSettings(()->{if(!busy&&!picking)new SettingsDialog(this).show();});
         setContentView(workspace);
@@ -157,37 +160,26 @@ public class MainActivity extends AppCompatActivity {
         section(getString(R.string.logs));log=text("",14);log.setTextIsSelectable(true);
 
         panel=workspace.page(1);
-        projectList=new LinearLayout(this);projectList.setOrientation(LinearLayout.VERTICAL);panel.addView(projectList);
+        projectList=new LinearLayout(this);projectList.setOrientation(LinearLayout.VERTICAL);panel.addView(projectList);projectCatalog=new CatalogView(this,true);projectList.addView(projectCatalog);
+        selectionControls(projectCatalog,chosenProjects);
         section("主题操作");
         templateButton=button("创建空白主题",()->editProject(false,true));
-        copyButton=button("复制当前主题",()->editProject(true,false));
-        deleteButton=button("删除当前主题",this::deleteTheme);
-        renameButton=button("重命名当前主题",()->editProject(false,false));
-        section("备份与恢复");
-        backupButton=button("备份主题到文件",()->{
-            if(projects.active()==null)return;
-            new AlertDialog.Builder(this).setMessage("备份主题项目、设置及已关联的图标素材，不包含 APK 和签名密钥。")
-                .setNegativeButton("取消",null).setPositiveButton("继续",(d,w)->{picking=true;refresh();try{backupPicker.launch("Iconomorph-Theme.zip");}catch(Exception e){picking=false;refresh();append(e.getMessage());}}).show();
-        });
-        restoreButton=button("从文件恢复主题",()->{picking=true;refresh();try{restorePicker.launch(new String[]{"application/zip","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
-
-        button("批量管理主题",this::batchProjects);
-        button("批量恢复主题",()->openMultiple(batchRestorePicker));
+        actionRow(new String[]{"设为当前","重命名","复制","删除"},new Runnable[]{this::activateProject,this::renameProject,()->projectAction(1),()->projectAction(2)},new boolean[]{true,true,false,false},projectSingle,projectMulti);
+        actionRow(new String[]{"备份"},new Runnable[]{()->projectAction(0)},new boolean[]{false},projectSingle,projectMulti);
+        restoreButton=button("恢复主题",()->openMultiple(batchRestorePicker));
 
         panel=workspace.page(2);
         section("已导入图标");
         editorCatalog=new CatalogView(this,true);panel.addView(editorCatalog);
         iconSummary=text("",14);
-        button("批量管理图标资源",this::batchIcons);
+        selectionControls(editorCatalog,chosenIcons);
+        actionRow(new String[]{"设为当前","详情","重命名"},new Runnable[]{this::activateIcon,this::iconDetails,this::renameIcon},new boolean[]{true,true,true},iconSingle,iconMulti);
+        actionRow(new String[]{"复制","构建","安装","卸载"},new Runnable[]{()->iconAction(5),()->iconAction(0),()->iconAction(1),()->iconAction(2)},new boolean[]{false,false,false,false},iconSingle,iconMulti);
+        actionRow(new String[]{"导出","编辑图标","删除"},new Runnable[]{this::selectedExport,()->{activateIcon();workspace.select(3);},()->iconAction(6)},new boolean[]{false,true,false},iconSingle,iconMulti);
         section("导入图标");
-        importButton=button("导入图标 ZIP / MTZ",()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
-        button("批量导入 ZIP / MTZ",()->openMultiple(batchImportPicker));
+        importButton=button("导入 ZIP / MTZ",()->openMultiple(batchImportPicker));
         button("创建空白图标",this::createBlankIcon);
         folderButton=button("从文件夹导入",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
-        section("图标安装");
-        editorInstall=button("安装当前图标包",this::buildAndInstall);
-        uninstallButton=button("卸载当前图标包",()->{if(themes.active()!=null&&packs.getInstalledInfo()!=null)new AlertDialog.Builder(this).setMessage("确认卸载当前图标包？").setNegativeButton("取消",null).setPositiveButton("卸载",(d,w)->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}}).show();});
-        editorExport=button("导出当前图标包",this::chooseIconExport);
         editorPark=button("打开主题公园",()->{try{if(!installer.openThemePark())append("未找到主题公园");}catch(Exception e){append(e.getMessage());}});
         button("管理残留图标包",this::showOrphanPacks);
         editorStatus=text("",14);
@@ -202,7 +194,8 @@ public class MainActivity extends AppCompatActivity {
         section("图片素材");
         assetsButton=button("新增 PNG 素材",()->{ThemeStore.Theme icon=themes.active();if(icon!=null)pickMaterials(icon,null);});
         materialCatalog=new CatalogView(this);panel.addView(materialCatalog);
-        button("批量删除素材",this::batchMaterials);
+        selectionControls(materialCatalog,chosenMaterials);
+        actionRow(new String[]{"详情 / 编辑","删除"},new Runnable[]{this::materialDetails,this::batchMaterials},new boolean[]{true,false},materialSingle,materialMulti);
 
         panel=workspace.page(5);
         LinearLayout settingsTabs=new LinearLayout(this);panel.addView(settingsTabs);
@@ -223,6 +216,69 @@ public class MainActivity extends AppCompatActivity {
         panel=workspace.page(0);refreshButton=button(getString(R.string.refresh),this::refresh);
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
         busy=MUTATION.get();picking=pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
+    }
+    private void actionRow(String[] labels,Runnable[] actions,boolean[] single,List<Button> singles,List<Button> multiples)
+    {
+        LinearLayout row=new LinearLayout(this);panel.addView(row);
+        for(int i=0;i<labels.length;i++){
+            final Runnable action=actions[i];
+            Button button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            button.setText(labels[i]);button.setAllCaps(false);button.setTextSize(12);
+            row.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+            button.setOnClickListener(v->{if(!busy&&!picking)action.run();});
+            (single[i]?singles:multiples).add(button);
+        }
+    }
+    private void selectionControls(CatalogView catalog,Set<String> selected)
+    {
+        LinearLayout row=new LinearLayout(this);panel.addView(row);
+        Button all=new Button(this),clear=new Button(this);all.setText("全选");clear.setText("取消选择");
+        row.addView(all,new LinearLayout.LayoutParams(0,-2,1));row.addView(clear,new LinearLayout.LayoutParams(0,-2,1));
+        all.setOnClickListener(v->{if(!busy&&!picking){selected.addAll(catalog.visibleKeys());refreshCatalogs();}});
+        clear.setOnClickListener(v->{if(!busy&&!picking){selected.clear();refreshCatalogs();}});
+    }
+    private List<ThemeStore.Theme> selectedIcons()
+    {
+        List<ThemeStore.Theme> result=new ArrayList<>();for(ThemeStore.Theme icon:themes.list())if(chosenIcons.contains(icon.id))result.add(icon);return result;
+    }
+    private List<CompleteThemeStore.Project> selectedProjects()
+    {
+        List<CompleteThemeStore.Project> result=new ArrayList<>();for(CompleteThemeStore.Project project:projects.list())if(chosenProjects.contains(project.id))result.add(project);return result;
+    }
+    private void toggle(Set<String> selected,String key)
+    {
+        if(busy||picking)return;if(!selected.add(key))selected.remove(key);refreshCatalogs();
+    }
+    private void activateIcon(){List<ThemeStore.Theme> selected=selectedIcons();if(selected.size()==1){themes.select(selected.get(0));refresh();}}
+    private void activateProject(){List<CompleteThemeStore.Project> selected=selectedProjects();if(selected.size()==1){projects.select(selected.get(0));refresh();}}
+    private void renameProject(){if(selectedProjects().size()==1){activateProject();editProject(false,false);}}
+    private void iconDetails(){List<ThemeStore.Theme> selected=selectedIcons();if(selected.size()==1){ThemeStore.Theme icon=selected.get(0);new AlertDialog.Builder(this).setTitle(icon.name).setMessage("PNG 数量："+new ThemeResources(icon).getCount()+"\n包名："+PackManager.packageFor(icon)).setPositiveButton("关闭",null).show();}}
+    private void renameIcon()
+    {
+        List<ThemeStore.Theme> selected=selectedIcons();if(selected.size()!=1)return;
+        ThemeStore.Theme icon=selected.get(0);EditText name=new EditText(this);name.setSingleLine(true);name.setText(icon.name);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+        new AlertDialog.Builder(this).setTitle("重命名").setView(name).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String value=name.getText().toString().trim();runTask(()->{themes.rename(icon,value);return "已重命名";},false);}).show();
+    }
+    private void selectedExport()
+    {
+        if(selectedIcons().size()==1){activateIcon();chooseIconExport();return;}
+        new AlertDialog.Builder(this).setTitle("导出选中图标").setItems(new String[]{"ZIP（素材与配置）","ZIP + 最新 APK"},(d,w)->iconAction(w==0?3:4)).setNegativeButton("取消",null).show();
+    }
+    private void materialDetails()
+    {
+        ThemeStore.Theme icon=themes.active();if(icon==null||chosenMaterials.size()!=1)return;
+        new MaterialDialog(this,icon,this::refresh,target->pickMaterials(icon,target)).detail(chosenMaterials.iterator().next());
+    }
+    private void restoreSelection(Bundle state,String key,Set<String> target){ArrayList<String> values=state.getStringArrayList(key);if(values!=null)target.addAll(values);}
+    private void selectionButtons()
+    {
+        boolean enabled=!busy&&!picking;
+        for(Button b:iconSingle)b.setEnabled(enabled&&chosenIcons.size()==1);
+        for(Button b:iconMulti)b.setEnabled(enabled&&!chosenIcons.isEmpty());
+        for(Button b:projectSingle)b.setEnabled(enabled&&chosenProjects.size()==1);
+        for(Button b:projectMulti)b.setEnabled(enabled&&!chosenProjects.isEmpty());
+        for(Button b:materialSingle)b.setEnabled(enabled&&chosenMaterials.size()==1);
+        for(Button b:materialMulti)b.setEnabled(enabled&&!chosenMaterials.isEmpty()&&!chosenMaterials.contains("icon_pattern.png")&&!chosenMaterials.contains("icon_mask.png"));
     }
     private interface BatchItem<T>{void apply(T item)throws Exception;}
     private <T> String runBatch(String title,List<T> items,java.util.function.Function<T,String> label,BatchItem<T> operation)
@@ -272,11 +328,9 @@ public class MainActivity extends AppCompatActivity {
             });
         });dialog.show();
     }
-    private void batchIcons()
+    private void iconAction(int w)
     {
-        selectBatch("选择图标资源",themes.list(),icon->icon.name,selected->{
-            String[] actions={"批量构建 APK","批量安装 / 更新","批量卸载","批量导出 ZIP","批量导出 ZIP + 最新 APK","批量复制","批量删除"};
-            new AlertDialog.Builder(this).setTitle("已选 "+selected.size()+" 套").setItems(actions,(d,w)->{
+        List<ThemeStore.Theme> selected=selectedIcons();if(selected.isEmpty())return;
                 if(w<=1||w==4){
                     List<String> ready=new ArrayList<>();
                     runTask(()->runBatch("构建",selected,icon->icon.name,icon->{
@@ -292,8 +346,6 @@ public class MainActivity extends AppCompatActivity {
                 else if(w==5)runTask(()->runBatch("复制",selected,icon->icon.name,icon->themes.duplicate(icon,icon.name.length()>97?icon.name.substring(0,97)+" 副本":icon.name+" 副本")),false);
                 else new AlertDialog.Builder(this).setMessage("删除所选 "+selected.size()+" 套图标资源及其配置？已安装的 APK 保留。")
                     .setNegativeButton("取消",null).setPositiveButton("删除",(a,b)->runTask(()->runBatch("删除",selected,icon->icon.name,icon->{themes.remove(icon);projects.unlinkIcon(icon.id);}),false)).show();
-            }).setNegativeButton("取消",null).show();
-        });
     }
     private void launchBatchExport(List<String> ids,boolean apks)
     {
@@ -302,10 +354,9 @@ public class MainActivity extends AppCompatActivity {
         try{libraryPicker.launch("Iconomorph-SelectedIcons.zip");}
         catch(Exception e){picking=false;batchExportIds=null;refresh();append(e.getMessage());}
     }
-    private void batchProjects()
+    private void projectAction(int w)
     {
-        selectBatch("选择主题",projects.list(),project->project.name,selected->new AlertDialog.Builder(this).setTitle("批量主题操作")
-            .setItems(new String[]{"备份到文件夹","复制主题","删除主题"},(d,w)->{
+        List<CompleteThemeStore.Project> selected=selectedProjects();if(selected.isEmpty())return;
                 if(w==0){
                     batchExportIds=new ArrayList<>();for(CompleteThemeStore.Project project:selected)batchExportIds.add(project.id);
                     picking=true;refresh();
@@ -313,7 +364,6 @@ public class MainActivity extends AppCompatActivity {
                 }else if(w==1)runTask(()->runBatch("复制主题",selected,project->project.name,project->projects.duplicate(project,project.name.length()>97?project.name.substring(0,97)+" 副本":project.name+" 副本")),false);
                 else new AlertDialog.Builder(this).setMessage("删除所选 "+selected.size()+" 个主题？独立图标资源保留。").setNegativeButton("取消",null)
                     .setPositiveButton("删除",(a,b)->runTask(()->runBatch("删除主题",selected,project->project.name,projects::remove),false)).show();
-            }).setNegativeButton("取消",null).show());
     }
     private String backupProjects(Uri tree,List<String> ids)
     {
@@ -329,13 +379,12 @@ public class MainActivity extends AppCompatActivity {
     private void batchMaterials()
     {
         ThemeStore.Theme icon=themes.active();if(icon==null)return;
-        ThemeResources resources=new ThemeResources(icon);List<String> names=new ArrayList<>(resources.getIconNames());
-        if(resources.contains("icon_border.png"))names.add("icon_border.png");
-        selectBatch("选择要删除的素材",names,name->name,selected->new AlertDialog.Builder(this).setMessage("删除 "+selected.size()+" 张素材及相关引用？必需底板和蒙版不受影响。")
-            .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->runTask(()->{
-                MaterialStore store=new MaterialStore(this,icon);
-                return runBatch("删除素材",selected,name->name,store::remove);
-            },false)).show());
+        List<String> selected=new ArrayList<>(chosenMaterials);selected.removeIf(MaterialStore::required);
+        if(selected.isEmpty())return;
+        new AlertDialog.Builder(this).setMessage("删除 "+selected.size()+" 张素材及相关引用？").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->runTask(()->{
+            MaterialStore store=new MaterialStore(this,icon);
+            return runBatch("删除素材",selected,name->name,store::remove);
+        },false)).show();
     }
     private ThemeStore.Theme iconById(String id)
     {
@@ -412,7 +461,7 @@ public class MainActivity extends AppCompatActivity {
         catch(Exception e){picking=false;materialTarget=null;materialThemeId=null;refresh();append(e.getMessage());}
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);state.putStringArrayList("batch_export_ids",batchExportIds);state.putStringArrayList("package_queue",new ArrayList<>(packageQueue));state.putBoolean("queue_install",queueInstall);state.putString("pending_package",pendingPackage);state.putLong("pending_version",pendingVersion);state.putInt("queue_success",queueSuccess);state.putInt("queue_failed",queueFailed);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
+        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);state.putStringArrayList("chosen_icons",new ArrayList<>(chosenIcons));state.putStringArrayList("chosen_projects",new ArrayList<>(chosenProjects));state.putStringArrayList("chosen_materials",new ArrayList<>(chosenMaterials));state.putString("material_selection_id",materialSelectionId);state.putStringArrayList("batch_export_ids",batchExportIds);state.putStringArrayList("package_queue",new ArrayList<>(packageQueue));state.putBoolean("queue_install",queueInstall);state.putString("pending_package",pendingPackage);state.putLong("pending_version",pendingVersion);state.putInt("queue_success",queueSuccess);state.putInt("queue_failed",queueFailed);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
     }
     private void showDefaultScale()
     {
@@ -663,12 +712,11 @@ public class MainActivity extends AppCompatActivity {
         if(!id.equals(statusThemeId)){statusThemeId=id;changeStatus="尚未检查";selectedStale=true;}
         if(scan){if(enabled)requestStatus(active);else{statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);}}
         boolean generated=packs.hasGeneratedApk();PackageInfo installed=packs.getInstalledInfo();String installedLabel=installed==null?"未安装":String.valueOf(installed.applicationInfo==null?PackManager.PACKAGE_NAME:installed.applicationInfo.loadLabel(getPackageManager()))+" / "+packs.getInstalledVersionCode();status.setText("当前素材："+(active==null?"未导入":active.name+"（"+new ThemeResources(active).getCount()+" PNG）")+"\n已安装图标包："+installedLabel+"\n本地生成："+(generated?packs.getGeneratedThemeName()+" / "+packs.getMappingCount()+" 个映射 / "+packs.getFailedCount()+" 个失败 / "+format(packs.getGeneratedApkSize()):"无")+"\n应用变更："+(busy?"处理中…":changeStatus)+"\n生成数据占用："+(busy?"处理中…":cacheStatus));updatePageSummaries(active,installedLabel,generated);refreshCatalogs();if(workspace.selected()==3){if(busy||picking)closeComposition();else loadComposition();}CompleteThemeStore.Project project=projects.active();
-        dashboardBuild.setEnabled(enabled);editorInstall.setEnabled(enabled&&active!=null);editorExport.setEnabled(enabled&&active!=null);editorPark.setEnabled(enabled);
+        dashboardBuild.setEnabled(enabled);editorPark.setEnabled(enabled);
         if(busy)editorStatus.setText("处理中…");importButton.setEnabled(enabled);folderButton.setEnabled(enabled);
-        templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);backupButton.setEnabled(enabled&&project!=null);restoreButton.setEnabled(enabled);
-        renameButton.setEnabled(enabled&&project!=null);copyButton.setEnabled(enabled&&project!=null);deleteButton.setEnabled(enabled&&project!=null);
+        templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);restoreButton.setEnabled(enabled);
         iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);storageButton.setEnabled(enabled);
-        uninstallButton.setEnabled(enabled&&active!=null&&installed!=null);refreshButton.setEnabled(enabled);projectSettingsButton.setEnabled(enabled&&project!=null);
+        selectionButtons();refreshButton.setEnabled(enabled);projectSettingsButton.setEnabled(enabled&&project!=null);
         progress.setVisibility(busy?View.VISIBLE:View.GONE);
     }
     private void requestStatus(ThemeStore.Theme active)
@@ -709,54 +757,47 @@ public class MainActivity extends AppCompatActivity {
 
     private void refreshCatalogs()
     {
-        if(workspace==null||projectList==null||editorCatalog==null||materialCatalog==null)return;
+        if(workspace==null||projectCatalog==null||editorCatalog==null||materialCatalog==null)return;
         int page=workspace.selected();
         ThemeStore.Theme active=themes.active();
+        List<ThemeStore.Theme> icons=themes.list();
+        List<CompleteThemeStore.Project> allProjects=projects.list();
+        chosenIcons.retainAll(icons.stream().map(icon->icon.id).collect(java.util.stream.Collectors.toSet()));
+        chosenProjects.retainAll(allProjects.stream().map(project->project.id).collect(java.util.stream.Collectors.toSet()));
+        String id=active==null?"":active.id;
+        if(!id.equals(materialSelectionId)){materialSelectionId=id;chosenMaterials.clear();}
         List<CatalogView.Item> items=new ArrayList<>();
         if(page==1){
-            projectList.removeAllViews();List<CompleteThemeStore.Project> all=projects.list();
-            projectList.setVisibility(all.isEmpty()?View.GONE:View.VISIBLE);
-            if(all.isEmpty())return;
-            CompleteThemeStore.Project selected=projects.active();
-            TextView label=new TextView(this);label.setText("本地主题");label.setTextSize(18);projectList.addView(label);
-            CatalogView catalog=new CatalogView(this,true);projectList.addView(catalog);
-            for(CompleteThemeStore.Project project:all){
-                items.add(new CatalogView.Item(project.id,project.name,selected!=null&&selected.id.equals(project.id)?"当前主题":"主题项目",null,null,()->{
-                    if(busy||picking)return;projects.select(project);refresh();
-                }));
+            CompleteThemeStore.Project current=projects.active();
+            for(CompleteThemeStore.Project project:allProjects){
+                ThemeResources resources=null;
+                for(ThemeStore.Theme icon:icons)if(icon.id.equals(project.iconId)){resources=new ThemeResources(icon);break;}
+                items.add(new CatalogView.Item(project.id,project.name,current!=null&&current.id.equals(project.id)?"当前主题":"主题项目",resources,resources==null?null:resources.coverName(),()->toggle(chosenProjects,project.id),0,chosenProjects.contains(project.id)));
             }
-            catalog.submit(items);
+            projectList.setVisibility(allProjects.isEmpty()?View.GONE:View.VISIBLE);projectCatalog.submit(items);
         }else if(page==2){
-            for(ThemeStore.Theme icon:themes.list()){
-                boolean selected=active!=null&&active.id.equals(icon.id);
-                boolean installed=false;
-                try{getPackageManager().getPackageInfo(PackManager.packageFor(icon),0);installed=true;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+            for(ThemeStore.Theme icon:icons){
+                boolean current=active!=null&&active.id.equals(icon.id),installed=false;
+                long version=0;
+                try{PackageInfo info=getPackageManager().getPackageInfo(PackManager.packageFor(icon),0);installed=true;version=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
                 ThemeResources resources=new ThemeResources(icon);
-                boolean generated=new java.io.File(new java.io.File(getFilesDir(),"GeneratedPacks/"+icon.id),"IconomorphPack.apk").isFile();
-                boolean stale=selected&&selectedStale;
-                if(installed&&generated){
-                    try{PackageInfo info=getPackageManager().getPackageInfo(PackManager.packageFor(icon),0);long version=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
-                        int local=getSharedPreferences("pack_"+icon.id,0).getInt("version_code",0);if(local>version)stale=true;
-                    }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
-                }
+                boolean generated=packs.generatedApk(icon).isFile();
+                int local=getSharedPreferences("pack_"+icon.id,0).getInt("version_code",0);
+                boolean stale=(current&&selectedStale)||local>version||!getSharedPreferences("pack_"+icon.id,0).contains("input_state");
                 int state=installed?(stale?3:1):generated?4:2;
                 String label=state==3?"待更新":state==1?"已安装":state==4?"已生成":"未安装";
-                CatalogView.Item item=new CatalogView.Item(icon.id,icon.name,(selected?"当前 · ":"")+label,resources,resources.coverName(),()->{
-                    if(busy||picking)return;themes.select(icon);refresh();
-                },state,selected);
-                item.longAction=()->showIconMenu(icon);items.add(item);
+                items.add(new CatalogView.Item(icon.id,icon.name,(current?"当前 · ":"")+label,resources,resources.coverName(),()->toggle(chosenIcons,icon.id),state,chosenIcons.contains(icon.id)));
             }
             editorCatalog.submit(items);
         }else if(page==4){
             if(active!=null){
                 ThemeResources resources=new ThemeResources(active);
-                List<String> names=new ArrayList<>(Arrays.asList("icon_pattern.png","icon_mask.png","icon_border.png"));names.addAll(resources.getIconNames());
-                for(String name:names)items.add(new CatalogView.Item(name,name,resources.contains(name)?"PNG 素材":"尚未设置",resources,name,()->{
-                    if(busy||picking)return;new MaterialDialog(this,active,this::refresh,target->pickMaterials(active,target)).detail(name);
-                }));
-            }
+                List<String> names=new ArrayList<>(Arrays.asList("icon_pattern.png","icon_mask.png","icon_border.png"));names.addAll(resources.getIconNames());chosenMaterials.retainAll(names);
+                for(String name:names)items.add(new CatalogView.Item(name,name,resources.contains(name)?"PNG 素材":"尚未设置",resources,name,()->toggle(chosenMaterials,name),0,chosenMaterials.contains(name)));
+            }else chosenMaterials.clear();
             materialCatalog.submit(items);
         }
+        selectionButtons();
     }
 
     @Override protected void onDestroy(){closeComposition();lifecycleHandler.removeCallbacks(waitForMutation);statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);statusWorker.shutdown();deferredAction=null;super.onDestroy();}

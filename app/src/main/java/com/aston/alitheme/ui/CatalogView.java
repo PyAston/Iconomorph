@@ -84,9 +84,18 @@ final class CatalogView extends LinearLayout
         });
     }
 
+    private String thumbnailKey(Item item)
+    {
+        java.io.File file=item.resources==null||item.image==null?null:item.resources.getFile(item.image);
+        return item.key+"|"+(file==null?"none":file.getAbsolutePath()+"|"+file.lastModified()+"|"+file.length());
+    }
+    List<String> visibleKeys()
+    {
+        List<String> result=new ArrayList<>();for(Item item:visible)result.add(item.key);return result;
+    }
     void submit(List<Item> next)
     {
-        generation++;loading.clear();targets.clear();cache.evictAll();items.clear();items.addAll(next);filter();
+        items.clear();items.addAll(next);filter();
     }
 
     private void filter()
@@ -94,7 +103,8 @@ final class CatalogView extends LinearLayout
         String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         visible.clear();
         for(Item item:items)if((item.title+" "+item.subtitle).toLowerCase(Locale.ROOT).contains(query))visible.add(item);
-        count.setText("显示 "+visible.size()+" / "+items.size());
+        int selected=0;for(Item item:items)if(item.selected)selected++;
+        count.setText("显示 "+visible.size()+" / "+items.size()+" · 已选 "+selected);
         adapter.notifyDataSetChanged();
         resizeGrid();
     }
@@ -143,13 +153,13 @@ final class CatalogView extends LinearLayout
             card.addView(content,new FrameLayout.LayoutParams(-1,-1));
             holder=new Holder(image,title,subtitle);card.setTag(holder);
         }
-        String key=item.key;
+        String key=thumbnailKey(item);
         Bitmap bitmap=cache.get(key);holder.image.setTag(key);
         if(bitmap==null){
             holder.image.setImageResource(R.drawable.iconomorph_launcher);
             if(item.resources!=null&&item.image!=null)requestThumbnail(item,holder.image);
         }else holder.image.setImageBitmap(bitmap);
-        holder.title.setText(item.title);holder.subtitle.setText(item.subtitle);
+        holder.title.setText((item.selected?"✓ ":"")+item.title);holder.subtitle.setText(item.subtitle);
         android.util.TypedValue value=new android.util.TypedValue();
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline,value,true);
         int outline=value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data;
@@ -157,13 +167,13 @@ final class CatalogView extends LinearLayout
         card.setStrokeWidth(dp(item.selected?2:1));
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant,value,true);
         holder.subtitle.setTextColor(item.state==1?0xff39865b:item.state==3?0xffa66d16:item.state==4?0xff527ca6:value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);
-        card.setContentDescription(item.title+"，"+item.subtitle);
+        card.setContentDescription((item.selected?"已选中，":"")+item.title+"，"+item.subtitle);
         return card;
     }
 
     private void requestThumbnail(Item item,ImageView image)
     {
-        String key=item.key;int version=generation;
+        String key=thumbnailKey(item);int version=generation;
         List<java.lang.ref.WeakReference<ImageView>> list=targets.computeIfAbsent(key,k->new ArrayList<>());
         list.removeIf(ref->ref.get()==null||ref.get()==image);
         list.add(new java.lang.ref.WeakReference<>(image));
