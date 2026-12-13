@@ -1,4 +1,4 @@
-SamsungIconCreater — Third-party notices
+Iconomorph — Third-party notices
 
 Project source: MIT License, see LICENSE.
 

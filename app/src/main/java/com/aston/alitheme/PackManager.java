@@ -8,7 +8,7 @@ import java.io.*;
 
 public class PackManager {
     public static final String PACKAGE_NAME="com.aston.alitheme.iconpack";
-    public static final String DISPLAY_NAME="SamsungIconCreater";
+    public static final String DISPLAY_NAME="Iconomorph";
     private static final Object LOCK=new Object();
     private final Context context;
     private final PackageManager pm;
@@ -31,7 +31,7 @@ public class PackManager {
         ThemeStore.Theme theme=new ThemeStore(context).active();if(theme==null)throw new IOException("请先导入主题");
         if(!outputDir.isDirectory()&&!outputDir.mkdirs())throw new IOException("Cannot create pack directory");
         long next=Math.max(getInstalledVersionCode(),getGeneratedVersionCode())+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
-        File unsigned=new File(outputDir,"SamsungIconPack-unsigned.apk"),tmp=new File(outputDir,"SamsungIconPack.tmp.apk");
+        File unsigned=new File(outputDir,"IconomorphPack-unsigned.apk"),tmp=new File(outputDir,"IconomorphPack.tmp.apk");
         try{
             report(listener,"扫描及生成图标…");IconPackData pack=new IconPackBuilder(context).build(PACKAGE_NAME,theme.name,(int)next,"1.0");
             report(listener,"生成映射："+pack.getMappingCount());new ApkBuilder(context).build(pack,unsigned);

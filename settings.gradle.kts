@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SamsungIconCreater"
+rootProject.name = "Iconomorph"
 include(":app")
