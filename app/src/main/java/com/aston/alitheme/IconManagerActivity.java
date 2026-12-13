@@ -42,10 +42,10 @@ public class IconManagerActivity extends AppCompatActivity {
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,i)->{androidx.core.graphics.Insets b=i.getInsets(WindowInsetsCompat.Type.systemBars());v.setPadding(b.left+dp(16),b.top+dp(16),b.right+dp(16),b.bottom+dp(16));return i;});
         Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());Button batch=button("批量设置当前筛选结果");root.addView(batch);batch.setOnClickListener(v->batchEdit());TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索名称 / 包名 / Activity");root.addView(search);filter=new Spinner(this);setOptions(filter,new String[]{"全部应用","原版专属","自动 / 强制合成","手动配置","保留原生"});root.addView(filter);count=label("",14);root.addView(count);
-        ListView list=new ListView(this);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        GridView list=new GridView(this);list.setNumColumns(GridView.AUTO_FIT);list.setColumnWidth(dp(136));list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);list.setHorizontalSpacing(dp(8));list.setVerticalSpacing(dp(8));list.setGravity(android.view.Gravity.CENTER);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         all.addAll(new AppScanner(this).scan());all.removeIf(a->PackManager.isManagedPackage(a.packageName));
         if(state!=null){String key=state.getString("pending");for(AppScanner.AppEntry a:all)if(a.getComponent().equals(key))pending=a;}
-        adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int p){return visible.get(p);}public long getItemId(int p){return p;}public View getView(int p,View convert,ViewGroup parent){AppScanner.AppEntry a=visible.get(p);return row(a);}};list.setAdapter(adapter);list.setOnItemClickListener((parent,v,p,id)->edit(visible.get(p)));
+        adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int p){return visible.get(p);}public long getItemId(int p){return p;}public View getView(int p,View convert,ViewGroup parent){AppScanner.AppEntry a=visible.get(p);return row(a,convert);}};list.setAdapter(adapter);list.setOnItemClickListener((parent,v,p,id)->edit(visible.get(p)));
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){applyFilter();}public void afterTextChanged(Editable e){}});
         filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){applyFilter();}public void onNothingSelected(AdapterView<?> p){}});applyFilter();
     }
@@ -78,7 +78,40 @@ public class IconManagerActivity extends AppCompatActivity {
     private Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);return b;}
     private void setOptions(Spinner s,String[] choices){ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);}
     private void applyFilter(){if(adapter==null)return;String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);int f=filter.getSelectedItemPosition();visible.clear();for(AppScanner.AppEntry a:all){int mode=config.getMode(a);boolean match=generator.isMatched(a);if(!(a.name+" "+a.packageName+" "+a.activityName).toLowerCase(Locale.ROOT).contains(q))continue;if(f==1&&!(mode==IconConfig.AUTO&&match)||f==2&&!(mode==IconConfig.GENERATED||mode==IconConfig.AUTO&&!match)||f==3&&mode==IconConfig.AUTO||f==4&&mode!=IconConfig.ORIGINAL)continue;visible.add(a);}count.setText("显示 "+visible.size()+" / "+all.size()+" 个启动入口");adapter.notifyDataSetChanged();}
-    private View row(AppScanner.AppEntry a){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(6),dp(7),dp(6),dp(7));ImageView image=new ImageView(this);row.addView(image,new LinearLayout.LayoutParams(dp(56),dp(56)));String key=a.getComponent();Bitmap b=previews.get(key);image.setImageBitmap(b);image.setTag(key);if(b==null){image.setImageResource(R.drawable.iconomorph_launcher);loadPreview(a,image,key);}LinearLayout details=column();details.setPadding(dp(12),0,0,0);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));details.addView(label(a.name,17));details.addView(label(a.packageName,12));details.addView(label(config.getModeName(a)+" · "+generator.getSourceName(a),12));return row;}
+    private static final class Tile
+    {
+        final ImageView image;
+        final TextView name,mode;
+        Tile(ImageView image,TextView name,TextView mode){this.image=image;this.name=name;this.mode=mode;}
+    }
+    private View row(AppScanner.AppEntry a,View recycled)
+    {
+        com.google.android.material.card.MaterialCardView card;
+        Tile tile;
+        if(recycled instanceof com.google.android.material.card.MaterialCardView && recycled.getTag() instanceof Tile){
+            card=(com.google.android.material.card.MaterialCardView)recycled;tile=(Tile)card.getTag();
+        }else{
+            card=new com.google.android.material.card.MaterialCardView(this);
+            card.setRadius(dp(18));card.setCardElevation(0);card.setStrokeWidth(dp(1));
+            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(150)));
+            LinearLayout content=column();content.setGravity(android.view.Gravity.CENTER);content.setPadding(dp(8),dp(8),dp(8),dp(8));
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            content.addView(image,new LinearLayout.LayoutParams(dp(66),dp(66)));
+            TextView name=label("",14),mode=label("",11);
+            for(TextView t:new TextView[]{name,mode}){t.setGravity(android.view.Gravity.CENTER);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);content.addView(t,new LinearLayout.LayoutParams(-1,-2));}
+            card.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            tile=new Tile(image,name,mode);card.setTag(tile);
+        }
+        String key=a.getComponent();
+        Bitmap bitmap=previews.get(key);
+        tile.image.setTag(key);
+        if(bitmap!=null)tile.image.setImageBitmap(bitmap);
+        else{tile.image.setImageResource(R.drawable.iconomorph_launcher);loadPreview(a,tile.image,key);}
+        tile.name.setText(a.name);
+        tile.mode.setText(config.getModeName(a));
+        card.setContentDescription(a.name+"，"+a.packageName+"，"+config.getModeName(a));
+        return card;
+    }
     private void loadPreview(AppScanner.AppEntry app,ImageView image,String key)
     {
         if (failedPreviews.contains(key) || previewExecutor.isShutdown()) return;
@@ -163,7 +196,7 @@ public class IconManagerActivity extends AppCompatActivity {
         final boolean[] dismissed={false};
         final boolean[] overrideScale={config.hasScaleOverride(app)};
         android.widget.CheckBox inherit=new android.widget.CheckBox(this);inherit.setText("使用主题默认缩放");inherit.setChecked(!overrideScale[0]);content.addView(inherit);
-        Runnable preview=()->{if(dismissed[0])return;int m=mode.getSelectedItemPosition();float value=(scale.getProgress()+10)/100f;scaleLabel.setText("合成缩放："+Math.round(value*100)+"%");choose.setEnabled(m==IconConfig.THEME);scale.setEnabled(overrideScale[0]&&(m==IconConfig.AUTO||m==IconConfig.GENERATED));Bitmap next=null;try{next=generator.preview(app,m,chosen[0],value);}catch(Exception ignored){}finalIcon.setImageBitmap(next);if(rendered[0]!=null)rendered[0].recycle();rendered[0]=next;};
+        Runnable preview=()->{if(dismissed[0])return;int m=mode.getSelectedItemPosition();float value=(scale.getProgress()+10)/100f;scaleLabel.setText("合成缩放："+Math.round(value*100)+"%");choose.setEnabled(m==IconConfig.THEME);scale.setEnabled(overrideScale[0]&&(m==IconConfig.AUTO||m==IconConfig.GENERATED));Bitmap next=null;try{next=generator.preview(app,m,chosen[0],value);}catch(Exception ignored){}finalIcon.setImageBitmap(next);rendered[0]=next;};
         inherit.setOnCheckedChangeListener((v,checked)->{overrideScale[0]=!checked;if(checked)scale.setProgress(Math.round(config.getDefaultScale()*100)-10);preview.run();});
         mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){preview.run();}public void onNothingSelected(AdapterView<?> p){}});scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean from){preview.run();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         choose.setOnClickListener(v->chooseMaterial(name->{chosen[0]=name;selected.setText(name);preview.run();}));
@@ -174,7 +207,7 @@ public class IconManagerActivity extends AppCompatActivity {
         Button custom=button("导入自定义 PNG（立即保存）");content.addView(custom);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(app.name).setView(scroll).setNegativeButton("取消",null).setNeutralButton("恢复默认",(d,w)->{config.reset(app);changed();}).setPositiveButton("保存",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{int m=mode.getSelectedItemPosition();if(m==IconConfig.THEME&&!theme.contains(chosen[0])){Toast.makeText(this,"请选择主题素材",Toast.LENGTH_SHORT).show();return;}if(m==IconConfig.CUSTOM&&(config.customFile(app)==null||!config.customFile(app).isFile())){Toast.makeText(this,"请先导入 PNG",Toast.LENGTH_SHORT).show();return;}config.save(app,m,chosen[0],(scale.getProgress()+10)/100f,overrideScale[0]);changed();dialog.dismiss();}));
-        custom.setOnClickListener(v->{pending=app;dialog.dismiss();try{picker.launch(new String[]{"image/png"});}catch(Exception e){pending=null;error(e);}});dialog.setOnDismissListener(d->{dismissed[0]=true;orig.setImageDrawable(null);finalIcon.setImageDrawable(null);if(original!=null)original.recycle();if(rendered[0]!=null)rendered[0].recycle();});dialog.show();preview.run();
+        custom.setOnClickListener(v->{pending=app;dialog.dismiss();try{picker.launch(new String[]{"image/png"});}catch(Exception e){pending=null;error(e);}});dialog.setOnDismissListener(d->{dismissed[0]=true;orig.setImageDrawable(null);finalIcon.setImageDrawable(null);rendered[0]=null;});dialog.show();preview.run();
     }
     private interface Selection{void select(String name);}
     private void chooseMaterial(Selection callback){List<String> allNames=theme.getIconNames(),names=new ArrayList<>(allNames);LinearLayout content=column();content.setPadding(dp(12),dp(8),dp(12),dp(8));EditText query=new EditText(this);query.setSingleLine(true);query.setHint("搜索素材文件名");content.addView(query);ListView list=new ListView(this);content.addView(list,new LinearLayout.LayoutParams(-1,dp(380)));LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(8*1024*1024){@Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}};
