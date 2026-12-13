@@ -18,6 +18,7 @@ public class IconPackData
 
     public String coverName;
     public final java.util.Set<String> scannedComponents = new java.util.HashSet<>();
+    public final java.util.Set<String> failedComponents = new java.util.HashSet<>();
 
     public IconPackData(String packageName, String displayName,
                         int versionCode, String versionName)
