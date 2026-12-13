@@ -173,7 +173,7 @@ final class CompositionDialog
         original=null;
         renderGeneration++;
         if(pendingRender!=null)pendingRender.cancel(false);
-        renderExecutor.shutdown();
+        renderExecutor.shutdownNow();
     }
 
     void show()

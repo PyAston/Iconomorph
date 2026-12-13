@@ -74,7 +74,7 @@ public class PackManager {
             report(listener,"扫描及生成图标…");IconPackData pack=new IconPackBuilder(context).build(theme,packageFor(theme),(int)next,"1.0");
             report(listener,"生成映射："+pack.getMappingCount()+"，失败："+pack.failedComponents.size()+"，重新渲染："+pack.renderedCount+"，缓存复用："+pack.reusedCount);new ApkBuilder(context).build(pack,unsigned);
             report(listener,"签名及验证 APK…");PackSigner.sign(unsigned,tmp);if(!PackVerifier.verify(tmp))throw new IOException("APK 验签失败");
-            if(!tmp.renameTo(destination))throw new IOException("无法保存 APK");
+            java.nio.file.Files.move(tmp.toPath(),destination.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             buildPrefs.edit().putString("input_state",state).putInt("version_code",(int)next).putInt("drawable_count",pack.getDrawableCount()).putInt("mapping_count",pack.getMappingCount()).putInt("failed_count",pack.failedComponents.size()).putString("theme_name",theme.name).putString("theme_id",theme.id).putStringSet("scanned_components",new java.util.HashSet<>(pack.scannedComponents)).putLong("build_time",System.currentTimeMillis()).apply();
             report(listener,"构建完成，版本号："+next);return destination;
         }finally{unsigned.delete();tmp.delete();}

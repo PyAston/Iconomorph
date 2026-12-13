@@ -51,7 +51,8 @@ public final class ThemeStore {
         if (name == null || name.trim().isEmpty() || name.trim().length()>100) throw new IOException("请输入主题名称");
         if (!root.isDirectory() && !root.mkdirs()) throw new IOException("无法创建主题目录");
         String id = UUID.randomUUID().toString();
-        File staging = new File(root,"tmp-"+id), icons = new File(staging,"icons");
+        File staging = new File(root,"tmp-"+id), icons = new File(staging,"icons"), dest = new File(root,id);
+        boolean published=false;
         if (!icons.mkdirs()) throw new IOException("无法创建导入目录");
         long total=0; int entries=0, count=0;
         Set<String> names = new HashSet<>();
@@ -94,11 +95,18 @@ public final class ThemeStore {
                 if(!names.contains("icon_pattern.png"))writeDefaultLayer(new File(icons,"icon_pattern.png"),0xffdce3ed);
                 if(!names.contains("icon_mask.png"))writeDefaultLayer(new File(icons,"icon_mask.png"),0xffffffff);
             }
-            File dest=new File(root,id);
             if (!staging.renameTo(dest)) throw new IOException("主题保存失败");
-            prefs.edit().putString("name_"+id,name.trim()).putString("active",id).apply();
+            publish(id,name.trim());published=true;
             return new Theme(id,name.trim(),dest);
-        } finally { deleteTree(staging); }
+        } finally { deleteTree(staging);if(!published)deleteTree(dest); }
+    }
+    private void publish(String id,String name)throws IOException
+    {
+        String previous=prefs.getString("active","");
+        if(!prefs.edit().putString("name_"+id,name).putString("active",id).commit()){
+            prefs.edit().remove("name_"+id).putString("active",previous).commit();
+            throw new IOException("图标资源配置保存失败");
+        }
     }
     private static void writeDefaultLayer(File file,int color)throws IOException
     {
@@ -224,6 +232,8 @@ public final class ThemeStore {
     }
 
     public Theme createTemplate(String name)throws IOException {
+        if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("请输入有效图标名称");
+        name=name.trim();boolean published=false;
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建主题目录");
         String id=UUID.randomUUID().toString();
         File staging=new File(root,"tmp-"+id),icons=new File(staging,"icons"),dest=new File(root,id);
@@ -237,13 +247,14 @@ public final class ThemeStore {
             bitmap.eraseColor(0);paint.setColor(0xffffffff);canvas.drawRoundRect(0,0,192,192,42,42,paint);
             try(OutputStream out=new FileOutputStream(new File(icons,"icon_mask.png"))){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG 编码失败");}
             if(!staging.renameTo(dest))throw new IOException("保存模板失败");
-            prefs.edit().putString("name_"+id,name).putString("active",id).apply();
+            publish(id,name);published=true;
             return new Theme(id,name,dest);
-        }finally{bitmap.recycle();deleteTree(staging);}
+        }finally{bitmap.recycle();deleteTree(staging);if(!published)deleteTree(dest);}
     }
     public void rename(Theme theme,String name)throws IOException {
         if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("请输入有效主题名称");
-        prefs.edit().putString("name_"+theme.id,name.trim()).apply();
+        String previous=prefs.getString("name_"+theme.id,theme.name);
+        if(!prefs.edit().putString("name_"+theme.id,name.trim()).commit()){prefs.edit().putString("name_"+theme.id,previous).commit();throw new IOException("重命名保存失败");}
     }
 
     public Theme duplicate(Theme theme,String name)throws IOException {
@@ -263,7 +274,7 @@ public final class ThemeStore {
                 else if(value instanceof Long)editor.putLong(key,(Long)value);
             }
             if(!editor.commit())throw new IOException("复制配置失败");
-            prefs.edit().putString("name_"+id,name.trim()).putString("active",id).apply();
+            publish(id,name.trim());
             return new Theme(id,name.trim(),dest);
         }finally{deleteTree(staging);if(!prefs.contains("name_"+id)){deleteTree(dest);context.deleteSharedPreferences("icon_config_"+id);}}
     }
@@ -285,12 +296,19 @@ public final class ThemeStore {
         bitmap.recycle();
     }
     public void remove(Theme theme) throws IOException {
-        deleteTree(theme.directory);
-        prefs.edit().remove("name_"+theme.id).apply();
-        if (theme.id.equals(prefs.getString("active",""))) prefs.edit().remove("active").apply();
+        File trash=new File(root,"deleted-"+theme.id);
+        if(trash.exists())throw new IOException("存在未清理的删除目录");
+        if(!theme.directory.renameTo(trash))throw new IOException("无法移动图标资源到删除暂存区");
+        String previous=prefs.getString("active","");SharedPreferences.Editor editor=prefs.edit().remove("name_"+theme.id);
+        if(theme.id.equals(previous))editor.remove("active");
+        if(!editor.commit()){
+            trash.renameTo(theme.directory);prefs.edit().putString("name_"+theme.id,theme.name).putString("active",previous).commit();throw new IOException("删除配置失败");
+        }
+        deleteTree(trash);
         context.deleteSharedPreferences("icon_config_"+theme.id);
         deleteTree(new File(new File(context.getFilesDir(),"GeneratedPacks"),theme.id));
         context.deleteSharedPreferences("pack_"+theme.id);
+        deleteTree(new File(new File(context.getCacheDir(),"RenderedIcons"),theme.id));
     }
     static void deleteTree(File file) throws IOException {
         if (java.nio.file.Files.isSymbolicLink(file.toPath())) { java.nio.file.Files.deleteIfExists(file.toPath()); return; }

@@ -28,7 +28,7 @@ final class RenderCache
         resources=new ThemeResources(theme);
         config=new IconConfig(context,theme);
         android.content.res.Configuration c=context.getResources().getConfiguration();
-        environment="render-v1:"+android.os.Build.FINGERPRINT+":"+c.toString();
+        environment="render-v2:"+android.os.Build.FINGERPRINT+":"+c.toString();
         directory.mkdirs();
     }
 
@@ -71,7 +71,8 @@ final class RenderCache
         if(mode==IconConfig.CUSTOM)add(d,hash(config.customFile(app)));
         else if(mode==IconConfig.THEME||(mode==IconConfig.AUTO&&generator.isMatched(app))){
             add(d,hash(resources.getFile(source)));
-        }else{
+        }
+        if(mode==IconConfig.AUTO||mode==IconConfig.GENERATED){
             add(d,config.getScale(app)+":"+s.x+":"+s.y+":"+s.rotation+":"+s.opacity+":"+s.adaptiveMode+":"+s.pattern+":"+s.mask+":"+s.border);
             if(s.pattern)add(d,hash(resources.getFile("icon_pattern.png")));
             if(s.mask)add(d,hash(resources.getFile("icon_mask.png")));

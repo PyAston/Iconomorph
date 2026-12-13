@@ -89,6 +89,8 @@ final class ThemeArchive
         File icons=new File(stage,"icons"),custom=new File(stage,"custom");
         if(!icons.mkdirs()||!custom.mkdirs())throw new IOException("无法创建恢复目录");
         boolean done=false;
+        SharedPreferences registry=context.getSharedPreferences("user_themes",0);
+        String previousActive=registry.getString("active","");
         JSONObject metadata=null;
         Set<String> seen=new HashSet<>();
         long total=0;int count=0;
@@ -102,7 +104,7 @@ final class ThemeArchive
                         if(entry.isDirectory())throw new IOException("不支持目录条目");
                         boolean meta=path.equals("theme.json");
                         if(!meta&&!path.matches("(icons|custom)/[A-Za-z0-9_.#$-]+[.][pP][nN][gG]"))throw new IOException("无效备份条目");
-                        if(path.length()>210)throw new IOException("文件名过长");
+                        if(path.length()>210||(!meta&&!MaterialStore.validName(path.substring(path.lastIndexOf('/')+1))))throw new IOException("无效素材文件名");
                         if(path.startsWith("custom/")&&!path.matches("custom/[a-f0-9]{64}[.]png"))throw new IOException("无效自定义素材");
                         File target=meta?new File(stage,"theme.json"):new File(stage,path);
                         long size=0;int n;
@@ -126,11 +128,20 @@ final class ThemeArchive
                     float scale=((Number)value).floatValue();if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IOException("缩放超限");editor.putFloat(key,scale);
                 }else if(key.endsWith("}_mode")||key.matches(".*}_(x|y|rotation|opacity)")||key.matches("render_(size|x|y|rotation|opacity|adaptive)")){
                     if(!(value instanceof Number))throw new IOException("无效数值配置");
-                    int v=((Number)value).intValue();if(key.endsWith("}_mode")&&(v<0||v>4))throw new IOException("无效模式");editor.putInt(key,v);
+                    double number=((Number)value).doubleValue();
+                    if(!Double.isFinite(number)||number!=Math.rint(number)||number<Integer.MIN_VALUE||number>Integer.MAX_VALUE)throw new IOException("无效整数配置");
+                    int v=(int)number;
+                    if(key.endsWith("}_mode")&&(v<0||v>4))throw new IOException("无效模式");
+                    if((key.endsWith("_x")||key.endsWith("_y"))&&(v< -50||v>50))throw new IOException("偏移超限");
+                    if(key.endsWith("_rotation")&&(v< -180||v>180))throw new IOException("旋转超限");
+                    if(key.endsWith("_opacity")&&(v<0||v>100))throw new IOException("透明度超限");
+                    if(key.equals("render_adaptive")&&(v<0||v>2))throw new IOException("无效图层模式");
+                    if(key.equals("render_size")){boolean supported=false;for(int s:CompositionSettings.SIZES)if(s==v)supported=true;if(!supported)throw new IOException("无效分辨率");}
+                    editor.putInt(key,v);
                 }else if(key.matches("render_(pattern|mask|border)")){
                     if(!(value instanceof Boolean))throw new IOException("无效图层配置");editor.putBoolean(key,(Boolean)value);
                 }else if(key.endsWith("}_icon")||key.startsWith("alias_")){
-                    if(!(value instanceof String))throw new IOException("无效匹配配置");editor.putString(key,(String)value);
+                    if(!(value instanceof String)||!MaterialStore.validName((String)value))throw new IOException("无效匹配配置");editor.putString(key,(String)value);
                 }
             }
             new File(stage,"theme.json").delete();
@@ -140,7 +151,7 @@ final class ThemeArchive
             return new ThemeStore.Theme(id,name,dest);
         }finally{
             ThemeStore.deleteTree(stage);
-            if(!done){ThemeStore.deleteTree(dest);context.deleteSharedPreferences("icon_config_"+id);}
+            if(!done){registry.edit().remove("name_"+id).putString("active",previousActive).commit();ThemeStore.deleteTree(dest);context.deleteSharedPreferences("icon_config_"+id);}
         }
     }
 }

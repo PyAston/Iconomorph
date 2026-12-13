@@ -173,7 +173,7 @@ final class CatalogView extends LinearLayout
                 Bitmap bitmap=result;
                 android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
                 handler.post(()->{
-                    if(version!=generation){if(bitmap!=null)bitmap.recycle();return;}
+                    if(version!=generation){if(bitmap!=null)bitmap.recycle();return;}if(!isAttachedToWindow()){loading.remove(key);targets.remove(key);if(bitmap!=null)bitmap.recycle();return;}
                     loading.remove(key);
                     List<java.lang.ref.WeakReference<ImageView>> waiting=targets.remove(key);
                     if(bitmap==null)return;

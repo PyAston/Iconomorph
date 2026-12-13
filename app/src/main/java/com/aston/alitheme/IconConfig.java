@@ -73,11 +73,14 @@ public class IconConfig {
     public void importCustom(AppScanner.AppEntry a,Uri uri) throws IOException {
         File dest=customFile(a);if(dest==null)throw new IOException("请先导入主题");
         File dir=dest.getParentFile();if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("无法创建自定义目录");
+        long total=0;int count=0;
+        for(File source:new File[]{theme.icons(),dir}){File[] files=source.listFiles();if(files!=null)for(File file:files)if(file.isFile()&&!file.equals(dest)&&file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".png")){total+=file.length();count++;}}
+        if(count>=6000)throw new IOException("图标素材总数量超限");
         File tmp=File.createTempFile("import-",".tmp",dir);
         try {
             try(InputStream in=context.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
                 if(in==null)throw new IOException("无法读取图片");byte[] buf=new byte[8192];int n;long size=0;
-                while((n=in.read(buf))!=-1){size+=n;if(size>8*1024*1024)throw new IOException("PNG 超过 8 MB");out.write(buf,0,n);}
+                while((n=in.read(buf))!=-1){size+=n;if(size>8*1024*1024||size+total>127L*1024*1024)throw new IOException("PNG 或素材总容量超限");out.write(buf,0,n);}
             }
             ThemeStore.checkImage(tmp);
             if(!tmp.renameTo(dest))throw new IOException("无法保存自定义图片");

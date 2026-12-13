@@ -105,7 +105,8 @@ final class MaterialStore
         if(required(name))throw new IOException("必需图层不可删除，可替换");
         File file=find(name);
         if(!file.isFile())throw new IOException("素材不存在");
-        Files.delete(file.toPath());
+        File trash=File.createTempFile("removed-",".tmp",theme.icons());
+        Files.move(file.toPath(),trash.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
         SharedPreferences prefs=preferences();
         SharedPreferences.Editor editor=prefs.edit();
         for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
@@ -117,6 +118,10 @@ final class MaterialStore
                 if(prefs.getInt(mode,IconConfig.AUTO)==IconConfig.THEME)editor.remove(mode);
             }
         }
-        editor.apply();
+        if(!editor.commit()){
+            Files.move(trash.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);
+            throw new IOException("素材配置保存失败");
+        }
+        Files.deleteIfExists(trash.toPath());
     }
 }

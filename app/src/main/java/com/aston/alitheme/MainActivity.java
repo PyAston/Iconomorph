@@ -45,6 +45,9 @@ public class MainActivity extends AppCompatActivity {
     private Button assetsButton,backupButton,restoreButton,templateButton,folderButton,renameButton,copyButton,importButton,deleteButton,iconsButton,scaleButton,uninstallButton,refreshButton;
     private boolean busy,picking,monitorRegistered,resumed,pendingInstall;
     private static final java.util.concurrent.ExecutorService WORKER=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.atomic.AtomicBoolean MUTATION=new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final android.os.Handler lifecycleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable waitForMutation=new Runnable(){public void run(){if(isDestroyed()||isFinishing())return;if(MUTATION.get()){lifecycleHandler.postDelayed(this,250);return;}busy=false;append("上一界面的操作已结束，请检查结果");refresh();}};
     private final java.util.concurrent.ExecutorService statusWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private int statusGeneration;
     private java.util.concurrent.Future<?> statusFuture;
@@ -138,7 +141,7 @@ public class MainActivity extends AppCompatActivity {
         folderButton=button("从文件夹导入",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         section("图标安装");
         editorInstall=button("安装当前图标包",this::buildAndInstall);
-        uninstallButton=button("卸载当前图标包",()->{if(packs.getInstalledInfo()!=null)new AlertDialog.Builder(this).setMessage("确认卸载当前图标包？").setNegativeButton("取消",null).setPositiveButton("卸载",(d,w)->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}}).show();});
+        uninstallButton=button("卸载当前图标包",()->{if(themes.active()!=null&&packs.getInstalledInfo()!=null)new AlertDialog.Builder(this).setMessage("确认卸载当前图标包？").setNegativeButton("取消",null).setPositiveButton("卸载",(d,w)->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}}).show();});
         editorExport=button("导出当前图标包",this::chooseIconExport);
         editorPark=button("打开主题公园",()->{try{if(!installer.openThemePark())append("未找到主题公园");}catch(Exception e){append(e.getMessage());}});
         button("管理残留图标包",this::showOrphanPacks);
@@ -173,7 +176,7 @@ public class MainActivity extends AppCompatActivity {
         showSettingsTab(false);
         panel=workspace.page(0);refreshButton=button(getString(R.string.refresh),this::refresh);
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
-        workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();
+        busy=MUTATION.get();workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
     }
     private void confirmFolderImport(Uri uri)
     {
@@ -426,7 +429,7 @@ public class MainActivity extends AppCompatActivity {
     private void export(){try{picking=true;refresh();exportPicker.launch(exporter.createExportIntent("IconomorphPack-"+packs.getGeneratedVersionCode()+".apk"));}catch(Exception e){picking=false;refresh();append("导出失败："+e.getMessage());}}
     private interface Job{String run()throws Exception;}
     private void runTask(Job job,boolean installAfter){runTask(job,installAfter,null);}
-    private void runTask(Job job,boolean installAfter,Runnable after){if(busy||picking)return;busy=true;refresh();WORKER.execute(()->{String result;boolean ok=false;try{result=job.run();ok=true;}catch(Exception e){android.util.Log.e("Iconomorph","Operation failed: "+e.getClass().getSimpleName());result="操作失败："+e.getMessage();}final String message=result;final boolean success=ok;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;append(message);refresh();if(success&&installAfter){pendingInstall=true;maybeInstall();}else if(success&&after!=null){if(resumed)after.run();else deferredAction=after;}});});}
+    private void runTask(Job job,boolean installAfter,Runnable after){if(busy||picking||!MUTATION.compareAndSet(false,true))return;busy=true;refresh();WORKER.execute(()->{String result;boolean ok=false;try{result=job.run();ok=true;}catch(Exception e){android.util.Log.e("Iconomorph","Operation failed: "+e.getClass().getSimpleName());result="操作失败："+e.getMessage();}finally{MUTATION.set(false);}final String message=result;final boolean success=ok;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;append(message);refresh();if(success&&installAfter){pendingInstall=true;maybeInstall();}else if(success&&after!=null){if(resumed)after.run();else deferredAction=after;}});});}
     private void maybeInstall()
     {
         if(!resumed||!pendingInstall||isFinishing()||isDestroyed())return;
@@ -450,7 +453,7 @@ public class MainActivity extends AppCompatActivity {
         templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);backupButton.setEnabled(enabled&&project!=null);restoreButton.setEnabled(enabled);
         renameButton.setEnabled(enabled&&project!=null);copyButton.setEnabled(enabled&&project!=null);deleteButton.setEnabled(enabled&&project!=null);
         iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);storageButton.setEnabled(enabled);
-        uninstallButton.setEnabled(enabled&&installed!=null);refreshButton.setEnabled(enabled);projectSettingsButton.setEnabled(enabled&&project!=null);
+        uninstallButton.setEnabled(enabled&&active!=null&&installed!=null);refreshButton.setEnabled(enabled);projectSettingsButton.setEnabled(enabled&&project!=null);
         progress.setVisibility(busy?View.VISIBLE:View.GONE);
     }
     private void requestStatus(ThemeStore.Theme active)
@@ -541,7 +544,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    @Override protected void onDestroy(){closeComposition();statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);statusWorker.shutdown();deferredAction=null;super.onDestroy();}
+    @Override protected void onDestroy(){closeComposition();lifecycleHandler.removeCallbacks(waitForMutation);statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);statusWorker.shutdown();deferredAction=null;super.onDestroy();}
 
     private void updatePageSummaries(ThemeStore.Theme active,String installed,boolean generated)
     {
@@ -573,5 +576,5 @@ public class MainActivity extends AppCompatActivity {
     }
     @Override protected void onResume(){super.onResume();resumed=true;refresh();maybeInstall();if(deferredAction!=null){Runnable action=deferredAction;deferredAction=null;action.run();}}
     @Override protected void onPause(){resumed=false;super.onPause();}
-    @Override public void onBackPressed(){if(busy){Toast.makeText(this,"请等待当前文件操作结束",Toast.LENGTH_SHORT).show();return;}if(workspace!=null&&workspace.selected()!=0){if(workspace.selected()==3||workspace.selected()==4)workspace.select(2);else workspace.select(0);return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(busy||picking){Toast.makeText(this,"请等待当前文件操作结束",Toast.LENGTH_SHORT).show();return;}if(workspace!=null&&workspace.selected()!=0){if(workspace.selected()==3||workspace.selected()==4)workspace.select(2);else workspace.select(0);return;}super.onBackPressed();}
 }
