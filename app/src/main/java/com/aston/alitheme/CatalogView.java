@@ -36,7 +36,7 @@ final class CatalogView extends LinearLayout
     CatalogView(Context context)
     {
         super(context);setOrientation(VERTICAL);
-        search=new EditText(context);search.setSingleLine(true);search.setHint("搜索名称");addView(search);
+        search=new EditText(context);search.setSingleLine(true);search.setHint(R.string.search_name);addView(search);
         count=new TextView(context);addView(count);
         grid=new GridView(context);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(144));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(8));grid.setVerticalSpacing(dp(8));

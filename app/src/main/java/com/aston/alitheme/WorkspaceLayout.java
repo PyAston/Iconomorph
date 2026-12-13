@@ -15,10 +15,11 @@ import com.google.android.material.button.MaterialButton;
 /** Responsive workspace shell: rail on wide windows, two-row navigation on compact windows. */
 final class WorkspaceLayout extends LinearLayout
 {
-    static final String[] TITLES={"工作台","主题管理","应用图标","合成引擎","素材管理","图标包"};
-    static final String[] SUBTITLES={
-        "管理当前主题与生成状态","创建、导入与维护主题","浏览和配置设备应用图标",
-        "调整图层与渲染参数","编辑用户提供的图片素材","构建、安装与维护独立图标包"};
+    private static final int[] TITLES={R.string.nav_home,R.string.nav_themes,R.string.nav_apps,R.string.nav_layers,R.string.nav_materials,R.string.nav_packs};
+    private static final int[] SUBTITLES={R.string.sub_home,R.string.sub_themes,R.string.sub_apps,R.string.sub_layers,R.string.sub_materials,R.string.sub_packs};
+    private static final int[] ICONS={R.drawable.nav_home,R.drawable.nav_themes,R.drawable.nav_apps,R.drawable.nav_layers,R.drawable.nav_materials,R.drawable.nav_packs};
+    private final MaterialButton settings;
+    void onSettings(Runnable action){settings.setOnClickListener(v->action.run());}
     private final LinearLayout nav,body,frame;
     private final ScrollView scroll;
     private final LinearLayout[] pages=new LinearLayout[TITLES.length];
@@ -44,6 +45,13 @@ final class WorkspaceLayout extends LinearLayout
         brand.setTypeface(null,Typeface.BOLD);
         LayoutParams bp=new LayoutParams(-2,-2);bp.leftMargin=dp(12);
         toolbar.addView(brand,bp);
+        toolbar.addView(new View(context),new LayoutParams(0,1,1));
+        settings=new MaterialButton(context,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        settings.setText("");settings.setIconResource(R.drawable.nav_settings);settings.setIconSize(dp(24));
+        settings.setIconPadding(0);settings.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        settings.setMinWidth(0);settings.setMinimumWidth(0);settings.setPadding(0,0,0,0);
+        settings.setStrokeWidth(0);settings.setContentDescription(context.getString(R.string.settings));
+        toolbar.addView(settings,new LayoutParams(dp(48),dp(48)));
         addView(toolbar,new LayoutParams(-1,-2));
 
         frame=new LinearLayout(context);
@@ -67,7 +75,7 @@ final class WorkspaceLayout extends LinearLayout
             pages[i]=new LinearLayout(context);pages[i].setOrientation(VERTICAL);
             pages[i].setPadding(dp(20),dp(4),dp(20),dp(24));
             tabs[i]=new MaterialButton(context,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            tabs[i].setText(TITLES[i]);tabs[i].setAllCaps(false);
+            tabs[i].setText(TITLES[i]);tabs[i].setAllCaps(false);tabs[i].setIconResource(ICONS[i]);tabs[i].setIconSize(dp(20));tabs[i].setIconPadding(dp(6));
             tabs[i].setMinWidth(0);tabs[i].setMinimumWidth(0);
             tabs[i].setInsetTop(0);tabs[i].setInsetBottom(0);
             tabs[i].setCornerRadius(dp(20));tabs[i].setStrokeWidth(0);
@@ -94,8 +102,8 @@ final class WorkspaceLayout extends LinearLayout
             tabs[i].setBackgroundTintList(ColorStateList.valueOf(color(active?
                     com.google.android.material.R.attr.colorSecondaryContainer:
                     com.google.android.material.R.attr.colorSurfaceVariant)));
-            tabs[i].setTextColor(color(active?com.google.android.material.R.attr.colorOnSecondaryContainer:
-                    com.google.android.material.R.attr.colorOnSurfaceVariant));
+            int tint=color(active?com.google.android.material.R.attr.colorOnSecondaryContainer:com.google.android.material.R.attr.colorOnSurfaceVariant);
+            tabs[i].setTextColor(tint);tabs[i].setIconTint(ColorStateList.valueOf(tint));
         }
         if(pageListener!=null)pageListener.accept(index);
     }
@@ -115,6 +123,7 @@ final class WorkspaceLayout extends LinearLayout
             frame.addView(nav,new LayoutParams(dp(184),-1));
             frame.addView(body,new LayoutParams(0,-1,1));
             for(MaterialButton tab:tabs){
+                tab.setIconGravity(MaterialButton.ICON_GRAVITY_START);tab.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);tab.setTextSize(14);tab.setPadding(dp(12),0,dp(8),0);
                 LayoutParams lp=new LayoutParams(-1,dp(52));lp.bottomMargin=dp(5);nav.addView(tab,lp);
             }
         }else{
@@ -124,7 +133,7 @@ final class WorkspaceLayout extends LinearLayout
             for(int r=0;r<2;r++){
                 LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER);
                 nav.addView(row,new LayoutParams(-1,-2));
-                for(int i=r*3;i<r*3+3;i++)row.addView(tabs[i],new LayoutParams(0,dp(44),1));
+                for(int i=r*3;i<r*3+3;i++){MaterialButton tab=tabs[i];tab.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);tab.setGravity(Gravity.CENTER);tab.setTextSize(12);tab.setPadding(dp(2),0,dp(2),0);row.addView(tab,new LayoutParams(0,dp(48),1));}
             }
         }
     }

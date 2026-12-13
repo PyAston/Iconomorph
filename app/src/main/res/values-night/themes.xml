@@ -1,7 +1,17 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+<resources>
     <style name="Base.Theme.Iconomorph" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
+        <item name="colorPrimary">#A1C9EF</item>
+        <item name="colorOnPrimary">#003352</item>
+        <item name="colorPrimaryContainer">#224963</item>
+        <item name="colorOnPrimaryContainer">#D3E5F7</item>
+        <item name="colorSecondary">#B0CBD7</item>
+        <item name="colorOnSecondary">#19343F</item>
+        <item name="colorSecondaryContainer">#344B57</item>
+        <item name="colorOnSecondaryContainer">#D0E5EF</item>
+        <item name="colorSurface">#111920</item>
+        <item name="colorOnSurface">#E0E7EF</item>
+        <item name="colorSurfaceVariant">#34414B</item>
+        <item name="colorOnSurfaceVariant">#C0CBD5</item>
+        <item name="android:colorBackground">#111920</item>
     </style>
 </resources>

@@ -1,9 +1,18 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+<resources>
     <style name="Base.Theme.Iconomorph" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <item name="colorPrimary">#365A79</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D3E5F7</item>
+        <item name="colorOnPrimaryContainer">#102D46</item>
+        <item name="colorSecondary">#4C646F</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#D0E5EF</item>
+        <item name="colorOnSecondaryContainer">#152E39</item>
+        <item name="colorSurface">#F8FAFC</item>
+        <item name="colorOnSurface">#19232D</item>
+        <item name="colorSurfaceVariant">#E0E7EF</item>
+        <item name="colorOnSurfaceVariant">#424C57</item>
+        <item name="android:colorBackground">#F8FAFC</item>
     </style>
-
     <style name="Theme.Iconomorph" parent="Base.Theme.Iconomorph" />
 </resources>

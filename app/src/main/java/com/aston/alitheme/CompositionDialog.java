@@ -12,7 +12,7 @@ final class CompositionDialog
     private final AppCompatActivity activity;
     private final ThemeStore.Theme theme;
     private final Runnable saved;
-    private LinearLayout content;
+    private LinearLayout content,layout,previewPanel;
     private ImageView image;
     private Spinner sizes,adaptive;
     private SeekBar scale,x,y,rotation,opacity;
@@ -32,13 +32,16 @@ final class CompositionDialog
     {
         IconConfig config=new IconConfig(activity,theme);
         CompositionSettings current=config.getComposition();
+        layout=new LinearLayout(activity){@Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);if(w>0)post(()->arrange(w));}};
+        previewPanel=new LinearLayout(activity);previewPanel.setOrientation(LinearLayout.VERTICAL);previewPanel.setGravity(Gravity.CENTER_HORIZONTAL);previewPanel.setPadding(dp(8),dp(12),dp(8),dp(12));
+        TextView heading=new TextView(activity);heading.setText(R.string.preview);heading.setTextSize(18);previewPanel.addView(heading);
         content=new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20),dp(8),dp(20),dp(8));
         image=new ImageView(activity);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(176),dp(176));
         params.gravity=Gravity.CENTER_HORIZONTAL;
-        content.addView(image,params);
+        previewPanel.addView(image,params);
         sizes=new Spinner(activity);
         String[] labels=new String[CompositionSettings.SIZES.length];
         int selected=2;
@@ -52,20 +55,20 @@ final class CompositionDialog
         sizes.setAdapter(adapter);
         content.addView(sizes);
         sizes.setSelection(selected);
-        scale=slider("缩放 (%)",10,200,Math.round(config.getDefaultScale()*100));
-        x=slider("水平偏移 (%)",-50,50,current.x);
-        y=slider("垂直偏移 (%)",-50,50,current.y);
-        rotation=slider("旋转 (°)",-180,180,current.rotation);
-        opacity=slider("原生图标不透明度 (%)",0,100,current.opacity);
-        pattern=check("启用 Pattern 底板",current.pattern);
-        mask=check("启用 Mask 蒙版",current.mask);
-        border=check("启用 Border 覆盖层",current.border);
+        scale=slider(activity.getString(R.string.scale),10,200,Math.round(config.getDefaultScale()*100));
+        x=slider(activity.getString(R.string.offset_x),-50,50,current.x);
+        y=slider(activity.getString(R.string.offset_y),-50,50,current.y);
+        rotation=slider(activity.getString(R.string.rotation),-180,180,current.rotation);
+        opacity=slider(activity.getString(R.string.opacity),0,100,current.opacity);
+        pattern=check(activity.getString(R.string.pattern),current.pattern);
+        mask=check(activity.getString(R.string.mask),current.mask);
+        border=check(activity.getString(R.string.border),current.border);
         adaptive=new Spinner(activity);
         ArrayAdapter<String> adaptiveAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,
-                new String[]{"自适应图标：完整图标","自适应图标：仅前景层","自适应图标：仅背景层"});
+                new String[]{activity.getString(R.string.adaptive_full),activity.getString(R.string.adaptive_front),activity.getString(R.string.adaptive_back)});
         adaptiveAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         adaptive.setAdapter(adaptiveAdapter);content.addView(adaptive);adaptive.setSelection(current.adaptiveMode);
-        TextView note=new TextView(activity);note.setText("下方图层提取方式只影响支持 AdaptiveIconDrawable 的应用，普通图标不变。");content.addView(note);
+        TextView note=new TextView(activity);note.setText(R.string.adaptive_hint);content.addView(note);
         renderer=new IconRenderer(new ThemeResources(theme));
         original=new IconExtractor(activity).toBitmap(activity.getDrawable(R.drawable.iconomorph_launcher),512);
         sizes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
@@ -74,7 +77,7 @@ final class CompositionDialog
         });
         LinearLayout actions=new LinearLayout(activity);
         com.google.android.material.button.MaterialButton reset=new com.google.android.material.button.MaterialButton(activity,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        reset.setText("恢复默认");
+        reset.setText(R.string.reset_defaults);
         reset.setOnClickListener(v->{
             updating=true;
             sizes.setSelection(2);adaptive.setSelection(0);scale.setProgress(40);x.setProgress(50);y.setProgress(50);
@@ -83,14 +86,25 @@ final class CompositionDialog
             updating=false;preview();
         });
         com.google.android.material.button.MaterialButton save=new com.google.android.material.button.MaterialButton(activity);
-        save.setText("保存合成设置");
+        save.setText(R.string.save_composition);
         save.setOnClickListener(v->{config.saveComposition(value(),(scale.getProgress()+10)/100f);saved.run();});
         actions.addView(reset,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(save,new LinearLayout.LayoutParams(0,-2,1));
         content.addView(actions);
-        TextView hint=new TextView(activity);hint.setText("修改后请保存；离开页面将放弃未保存的调整。");content.addView(hint);
+        TextView hint=new TextView(activity);hint.setText(R.string.save_hint);content.addView(hint);
         preview();
-        return content;
+        arrange(dp(activity.getResources().getConfiguration().screenWidthDp-240));
+        return layout;
+    }
+
+    private void arrange(int width)
+    {
+        if(closed)return;
+        boolean wide=width>=dp(640);
+        if(layout.getChildCount()==2&&layout.getOrientation()==(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL))return;
+        layout.removeAllViews();layout.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        if(wide){layout.addView(previewPanel,new LinearLayout.LayoutParams(0,-2,2));layout.addView(content,new LinearLayout.LayoutParams(0,-2,3));}
+        else{layout.addView(previewPanel,new LinearLayout.LayoutParams(-1,-2));layout.addView(content,new LinearLayout.LayoutParams(-1,-2));}
     }
 
     void close()
