@@ -17,7 +17,6 @@ import java.util.Map;
 
 public final class IconPackBuilder
 {
-    private static final int ICON_SIZE = 192;
     private static final String COVER_NAME = "pack_cover";
     private final Context context;
 
@@ -42,6 +41,7 @@ public final class IconPackBuilder
         pack = new IconPackData(packageName, theme.name, versionCode, versionName);
         config = new IconConfig(context, theme);
         generator = new IconGenerator(context, theme);
+        int outputSize = config.getComposition().size;
 
         try
         {
@@ -61,7 +61,7 @@ public final class IconPackBuilder
 
                 try
                 {
-                    addAppIcon(pack, generator, app, index);
+                    addAppIcon(pack, generator, app, index, outputSize);
                     index++;
                 }
                 catch (RuntimeException e)
@@ -103,7 +103,7 @@ public final class IconPackBuilder
     }
 
     private void addAppIcon(IconPackData pack, IconGenerator generator,
-                            AppScanner.AppEntry app, int index)
+                            AppScanner.AppEntry app, int index, int outputSize)
     {
         Bitmap bitmap = null;
         Bitmap normalized = null;
@@ -116,8 +116,8 @@ public final class IconPackBuilder
                 throw new IllegalStateException("无法生成图标");
             }
 
-            normalized = bitmap.getWidth() == ICON_SIZE && bitmap.getHeight() == ICON_SIZE
-                    ? bitmap : fit(bitmap);
+            normalized = bitmap.getWidth() == outputSize && bitmap.getHeight() == outputSize
+                    ? bitmap : fit(bitmap, outputSize);
             String resource = String.format(Locale.ROOT, "ic_%05d", index);
             pack.addDrawable(resource, encodePng(normalized));
             pack.addMapping(app.getComponent(), resource);
@@ -145,18 +145,18 @@ public final class IconPackBuilder
         return output.toByteArray();
     }
 
-    private static Bitmap fit(Bitmap source)
+    private static Bitmap fit(Bitmap source, int outputSize)
     {
         Bitmap output;
         float ratio, width, height;
         RectF bounds;
 
-        output = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888);
-        ratio = Math.min((float) ICON_SIZE / source.getWidth(), (float) ICON_SIZE / source.getHeight());
+        output = Bitmap.createBitmap(outputSize, outputSize, Bitmap.Config.ARGB_8888);
+        ratio = Math.min((float) outputSize / source.getWidth(), (float) outputSize / source.getHeight());
         width = source.getWidth() * ratio;
         height = source.getHeight() * ratio;
-        bounds = new RectF((ICON_SIZE - width) / 2, (ICON_SIZE - height) / 2,
-                (ICON_SIZE + width) / 2, (ICON_SIZE + height) / 2);
+        bounds = new RectF((outputSize - width) / 2, (outputSize - height) / 2,
+                (outputSize + width) / 2, (outputSize + height) / 2);
         new Canvas(output).drawBitmap(source, null, bounds, new Paint(Paint.FILTER_BITMAP_FLAG));
         return output;
     }

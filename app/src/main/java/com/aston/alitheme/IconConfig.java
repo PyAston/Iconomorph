@@ -18,6 +18,25 @@ public class IconConfig {
     public float getScale(AppScanner.AppEntry a){return prefs.getFloat(key(a,"scale"),getDefaultScale());}
     public float getDefaultScale(){return prefs.getFloat("default_scale",0.5f);}
     public void setDefaultScale(float scale){if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IllegalArgumentException("Invalid scale");prefs.edit().putFloat("default_scale",scale).apply();}
+    public CompositionSettings getComposition()
+    {
+        return new CompositionSettings(prefs.getInt("render_size",192),
+                prefs.getInt("render_x",0),prefs.getInt("render_y",0),
+                prefs.getInt("render_rotation",0),prefs.getInt("render_opacity",100),
+                prefs.getBoolean("render_pattern",true),prefs.getBoolean("render_mask",true),
+                prefs.getBoolean("render_border",true));
+    }
+
+    public void saveComposition(CompositionSettings value,float scale)
+    {
+        if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IllegalArgumentException("Invalid scale");
+        prefs.edit().putInt("render_size",value.size).putInt("render_x",value.x)
+                .putInt("render_y",value.y).putInt("render_rotation",value.rotation)
+                .putInt("render_opacity",value.opacity).putBoolean("render_pattern",value.pattern)
+                .putBoolean("render_mask",value.mask).putBoolean("render_border",value.border)
+                .putFloat("default_scale",scale).apply();
+    }
+
     public boolean hasScaleOverride(AppScanner.AppEntry a){return prefs.contains(key(a,"scale"));}
     public void save(AppScanner.AppEntry a,int mode,String icon,float scale,boolean overrideScale){
         if(mode<AUTO||mode>CUSTOM||!Float.isFinite(scale)||scale<0.1f||scale>2f) throw new IllegalArgumentException("Invalid icon config");
