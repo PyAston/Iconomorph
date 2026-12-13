@@ -99,7 +99,7 @@ final class WorkspaceLayout extends LinearLayout
             tabs[i].setMinWidth(0);tabs[i].setMinimumWidth(0);
             tabs[i].setInsetTop(0);tabs[i].setInsetBottom(0);
             tabs[i].setCornerRadius(dp(20));tabs[i].setStrokeWidth(0);
-            tabs[i].setOnClickListener(v->select(primary));
+            tabs[i].setOnClickListener(v->select(primary==2?lastEditorPage:primary));
         }
         arrange();
         select(0);
@@ -111,6 +111,7 @@ final class WorkspaceLayout extends LinearLayout
     void select(int index)
     {
         if(index<0||index>=pages.length)return;
+        if(selected==index&&scroll.getChildCount()>0)return;
         selected=index;
         boolean editor=index>=2&&index<=4;
         if(editor)lastEditorPage=index;
@@ -149,7 +150,7 @@ final class WorkspaceLayout extends LinearLayout
         nav.setOrientation(VERTICAL);
         if(wide){
             frame.setOrientation(HORIZONTAL);
-            frame.addView(nav,new LayoutParams(dp(184),-1));
+            frame.addView(nav,new LayoutParams(dp(156),-1));
             frame.addView(body,new LayoutParams(0,-1,1));
             for(MaterialButton tab:tabs){
                 tab.setIconGravity(MaterialButton.ICON_GRAVITY_START);tab.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);tab.setTextSize(14);tab.setPadding(dp(12),0,dp(8),0);

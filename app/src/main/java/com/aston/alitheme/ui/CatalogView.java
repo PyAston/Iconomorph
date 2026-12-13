@@ -53,7 +53,7 @@ final class CatalogView extends LinearLayout
         super(context);this.compact=compact;setOrientation(VERTICAL);
         search=new EditText(context);search.setSingleLine(true);search.setHint(R.string.search_name);addView(search);
         count=new TextView(context);addView(count);
-        grid=new GridView(context);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(compact?104:144));
+        grid=new GridView(context);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(compact?124:144));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setHorizontalSpacing(dp(8));grid.setVerticalSpacing(dp(8));
         grid.setNestedScrollingEnabled(true);
         gridFrame=new FrameLayout(context);
@@ -117,9 +117,11 @@ final class CatalogView extends LinearLayout
         search.setVisibility(items.isEmpty()?View.GONE:View.VISIBLE);
         int width=gridFrame.getWidth()-gridFrame.getPaddingLeft()-gridFrame.getPaddingRight();
         if(width<=0)width=dp(Math.max(100,getResources().getConfiguration().screenWidthDp-64));
-        int columns=Math.max(1,(width+dp(8))/(dp(compact?104:144)+dp(8)));
+        int columns=Math.max(1,(width+dp(8))/(dp(compact?124:144)+dp(8)));
         int rows=(visible.size()+columns-1)/columns;
-        int height=Math.min(3,Math.max(1,rows))*dp(compact?112:164)+Math.max(0,Math.min(3,rows)-1)*dp(8);
+        int maxRows=getResources().getConfiguration().screenWidthDp>=1000?5:3;
+        int displayed=Math.min(maxRows,Math.max(1,rows));
+        int height=displayed*dp(compact?132:164)+Math.max(0,displayed-1)*dp(8);
         android.view.ViewGroup.LayoutParams lp=grid.getLayoutParams();
         if(lp.height!=height){lp.height=height;grid.setLayoutParams(lp);}
     }
@@ -139,11 +141,11 @@ final class CatalogView extends LinearLayout
             card=(MaterialCardView)old;holder=(Holder)card.getTag();
         }else{
             card=new MaterialCardView(getContext());card.setRadius(dp(18));card.setCardElevation(0);card.setStrokeWidth(dp(1));
-            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(compact?112:164)));
+            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(compact?132:164)));
             LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);content.setGravity(Gravity.CENTER);
             content.setPadding(dp(8),dp(8),dp(8),dp(8));
             ImageView image=new ImageView(getContext());image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            content.addView(image,new LayoutParams(dp(compact?44:76),dp(compact?44:76)));
+            content.addView(image,new LayoutParams(dp(compact?56:76),dp(compact?56:76)));
             TextView title=new TextView(getContext()),subtitle=new TextView(getContext());
             title.setTextSize(compact?12:14);subtitle.setTextSize(11);
             for(TextView t:new TextView[]{title,subtitle}){
@@ -163,7 +165,11 @@ final class CatalogView extends LinearLayout
         android.util.TypedValue value=new android.util.TypedValue();
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline,value,true);
         int outline=value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data;
-        card.setStrokeColor(item.selected?0xff365a79:item.state==1?0xff39865b:item.state==3?0xffc28a28:item.state==4?0xff527ca6:outline);
+        getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorPrimary,value,true);
+        int primary=value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data;
+        getContext().getTheme().resolveAttribute(item.selected?com.google.android.material.R.attr.colorSecondaryContainer:com.google.android.material.R.attr.colorSurface,value,true);
+        card.setCardBackgroundColor(value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);
+        card.setStrokeColor(item.selected?primary:item.state==1?0xff39865b:item.state==3?0xffc28a28:item.state==4?0xff527ca6:outline);
         card.setStrokeWidth(dp(item.selected?2:1));
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant,value,true);
         holder.subtitle.setTextColor(item.state==1?0xff39865b:item.state==3?0xffa66d16:item.state==4?0xff527ca6:value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);

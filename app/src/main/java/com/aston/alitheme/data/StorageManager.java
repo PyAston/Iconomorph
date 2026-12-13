@@ -14,7 +14,7 @@ import org.json.JSONArray;
 public final class StorageManager
 {
     private final Context context;
-    static final int RENDER=0,APK=1,TEMP=2;
+    public static final int RENDER=0,APK=1,TEMP=2;
     public StorageManager(Context context){this.context=context.getApplicationContext();}
     public static long size(File file)
     {

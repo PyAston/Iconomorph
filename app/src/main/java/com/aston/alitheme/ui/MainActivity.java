@@ -55,7 +55,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView status,log;
     private LinearLayout panel;
     private WorkspaceLayout workspace;
-    private TextView iconSummary,compositionSummary,materialSummary,packSummary;
+    private TextView iconSummary,compositionSummary,materialSummary,packSummary,iconSelectionSummary,projectSelectionSummary,materialSelectionSummary;
     private Button dashboardBuild;
     private CatalogView editorCatalog,materialCatalog,projectCatalog;
     private final Set<String> chosenIcons=new LinkedHashSet<>(),chosenProjects=new LinkedHashSet<>(),chosenMaterials=new LinkedHashSet<>();
@@ -160,26 +160,31 @@ public class MainActivity extends AppCompatActivity {
         section(getString(R.string.logs));log=text("",14);log.setTextIsSelectable(true);
 
         panel=workspace.page(1);
+        ResourceWorkspace projectWorkspace=new ResourceWorkspace(this);panel.addView(projectWorkspace,new LinearLayout.LayoutParams(-1,-2));panel=projectWorkspace.library;
         projectList=new LinearLayout(this);projectList.setOrientation(LinearLayout.VERTICAL);panel.addView(projectList);projectCatalog=new CatalogView(this,true);projectList.addView(projectCatalog);
         selectionControls(projectCatalog,chosenProjects);
-        section("主题操作");
+        panel=projectWorkspace.inspector;section("主题操作");projectSelectionSummary=text("请选择主题",14);
         templateButton=button("创建空白主题",()->editProject(false,true));
-        actionRow(new String[]{"设为当前","重命名","复制","删除"},new Runnable[]{this::activateProject,this::renameProject,()->projectAction(1),()->projectAction(2)},new boolean[]{true,true,false,false},projectSingle,projectMulti);
+        actionRow(new String[]{"设为当前","重命名"},new Runnable[]{this::activateProject,this::renameProject},new boolean[]{true,true},projectSingle,projectMulti);
+        actionRow(new String[]{"复制","删除"},new Runnable[]{()->projectAction(1),()->projectAction(2)},new boolean[]{false,false},projectSingle,projectMulti);
         actionRow(new String[]{"备份"},new Runnable[]{()->projectAction(0)},new boolean[]{false},projectSingle,projectMulti);
         restoreButton=button("恢复主题",()->openMultiple(batchRestorePicker));
 
         panel=workspace.page(2);
-        section("已导入图标");
+        ResourceWorkspace iconWorkspace=new ResourceWorkspace(this);panel.addView(iconWorkspace,new LinearLayout.LayoutParams(-1,-2));panel=iconWorkspace.library;
+        section("图标资源库");
         editorCatalog=new CatalogView(this,true);panel.addView(editorCatalog);
-        iconSummary=text("",14);
         selectionControls(editorCatalog,chosenIcons);
+        panel=iconWorkspace.inspector;section("资源操作");iconSelectionSummary=text("请选择图标资源",14);iconSummary=text("",12);
         actionRow(new String[]{"设为当前","详情","重命名"},new Runnable[]{this::activateIcon,this::iconDetails,this::renameIcon},new boolean[]{true,true,true},iconSingle,iconMulti);
-        actionRow(new String[]{"复制","构建","安装","卸载"},new Runnable[]{()->iconAction(5),()->iconAction(0),()->iconAction(1),()->iconAction(2)},new boolean[]{false,false,false,false},iconSingle,iconMulti);
+        actionRow(new String[]{"构建","安装"},new Runnable[]{()->iconAction(0),()->iconAction(1)},new boolean[]{false,false},iconSingle,iconMulti);
+        actionRow(new String[]{"复制","卸载"},new Runnable[]{()->iconAction(5),()->iconAction(2)},new boolean[]{false,false},iconSingle,iconMulti);
         actionRow(new String[]{"导出","编辑图标","删除"},new Runnable[]{this::selectedExport,()->{activateIcon();workspace.select(3);},()->iconAction(6)},new boolean[]{false,true,false},iconSingle,iconMulti);
         section("导入图标");
-        importButton=button("导入 ZIP / MTZ",()->openMultiple(batchImportPicker));
-        button("创建空白图标",this::createBlankIcon);
-        folderButton=button("从文件夹导入",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        LinearLayout importRow=new LinearLayout(this);panel.addView(importRow);
+        importButton=compactButton(importRow,"导入文件",()->openMultiple(batchImportPicker));
+        folderButton=compactButton(importRow,"导入目录",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        button("新建图标资源",this::createBlankIcon);
         editorPark=button("打开主题公园",()->{try{if(!installer.openThemePark())append("未找到主题公园");}catch(Exception e){append(e.getMessage());}});
         button("管理残留图标包",this::showOrphanPacks);
         editorStatus=text("",14);
@@ -191,10 +196,12 @@ public class MainActivity extends AppCompatActivity {
         panel=workspace.page(4);section("应用映射");materialSummary=text("",14);
         iconsButton=button("编辑应用图标与批量设置",()->startActivity(new Intent(this,IconManagerActivity.class)));
         button("图标适配统计与素材检查",this::showIconAudit);
+        ResourceWorkspace materialWorkspace=new ResourceWorkspace(this);panel.addView(materialWorkspace,new LinearLayout.LayoutParams(-1,-2));panel=materialWorkspace.library;
         section("图片素材");
         assetsButton=button("新增 PNG 素材",()->{ThemeStore.Theme icon=themes.active();if(icon!=null)pickMaterials(icon,null);});
         materialCatalog=new CatalogView(this);panel.addView(materialCatalog);
         selectionControls(materialCatalog,chosenMaterials);
+        panel=materialWorkspace.inspector;section("素材操作");materialSelectionSummary=text("请选择素材",14);
         actionRow(new String[]{"详情 / 编辑","删除"},new Runnable[]{this::materialDetails,this::batchMaterials},new boolean[]{true,false},materialSingle,materialMulti);
 
         panel=workspace.page(5);
@@ -217,15 +224,20 @@ public class MainActivity extends AppCompatActivity {
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
         busy=MUTATION.get();picking=pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
     }
+    private Button compactButton(LinearLayout row,String title,Runnable action)
+    {
+        com.google.android.material.button.MaterialButton button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(title);button.setAllCaps(false);button.setTextSize(13);button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(4),0,dp(4),0);button.setCornerRadius(dp(12));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(48),1);params.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(button,params);
+        button.setOnClickListener(v->{if(!busy&&!picking)action.run();});
+        return button;
+    }
     private void actionRow(String[] labels,Runnable[] actions,boolean[] single,List<Button> singles,List<Button> multiples)
     {
         LinearLayout row=new LinearLayout(this);panel.addView(row);
         for(int i=0;i<labels.length;i++){
             final Runnable action=actions[i];
-            Button button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            button.setText(labels[i]);button.setAllCaps(false);button.setTextSize(12);
-            row.addView(button,new LinearLayout.LayoutParams(0,-2,1));
-            button.setOnClickListener(v->{if(!busy&&!picking)action.run();});
+            Button button=compactButton(row,labels[i],action);
             (single[i]?singles:multiples).add(button);
         }
     }
@@ -273,6 +285,9 @@ public class MainActivity extends AppCompatActivity {
     private void selectionButtons()
     {
         boolean enabled=!busy&&!picking;
+        if(iconSelectionSummary!=null){List<ThemeStore.Theme> selected=selectedIcons();iconSelectionSummary.setText(selected.isEmpty()?"点击卡片选择资源":selected.size()==1?selected.get(0).name+" · "+new ThemeResources(selected.get(0)).getCount()+" PNG":"已选 "+selected.size()+" 套图标资源");}
+        if(projectSelectionSummary!=null){List<CompleteThemeStore.Project> selected=selectedProjects();projectSelectionSummary.setText(selected.isEmpty()?"点击卡片选择主题":selected.size()==1?selected.get(0).name:"已选 "+selected.size()+" 个主题");}
+        if(materialSelectionSummary!=null)materialSelectionSummary.setText(chosenMaterials.isEmpty()?"点击卡片选择素材":chosenMaterials.size()==1?chosenMaterials.iterator().next():"已选 "+chosenMaterials.size()+" 张素材");
         for(Button b:iconSingle)b.setEnabled(enabled&&chosenIcons.size()==1);
         for(Button b:iconMulti)b.setEnabled(enabled&&!chosenIcons.isEmpty());
         for(Button b:projectSingle)b.setEnabled(enabled&&chosenProjects.size()==1);
