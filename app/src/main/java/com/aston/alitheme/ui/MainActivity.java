@@ -47,7 +47,7 @@ public class MainActivity extends AppCompatActivity {
     private String pendingPackage;
     private long pendingVersion;
     private int queueSuccess,queueFailed;
-    private final ActivityResultLauncher<Intent> packageAction=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{finishPackageStep();});
+    private final ActivityResultLauncher<Intent> packageAction=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{finishPackageStep(result.getResultCode());});
     private Button storageButton;
     private PackManager packs;
     private ApkInstaller installer;
@@ -461,13 +461,16 @@ public class MainActivity extends AppCompatActivity {
         }
         picking=false;refresh();append("批量"+(queueInstall?"安装":"卸载")+"结束：状态符合 "+queueSuccess+"，失败或取消 "+queueFailed);
     }
-    private void finishPackageStep()
+    private void finishPackageStep(int resultCode)
     {
         String pkg=pendingPackage;pendingPackage=null;picking=false;
         if(pkg!=null){
             boolean installed=false;long version=0;
             try{PackageInfo info=getPackageManager().getPackageInfo(pkg,0);installed=true;version=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
-            if(queueInstall?installed&&version>=pendingVersion:!installed)queueSuccess++;else queueFailed++;
+            boolean matches=queueInstall?installed&&version>=pendingVersion:!installed;
+            if(matches&&resultCode==RESULT_OK)queueSuccess++;
+            else if(matches&&!queueInstall)queueSuccess++;
+            else{queueFailed++;append("系统未确认完成："+pkg+"；当前状态"+(matches?"符合预期":"不符合预期"));}
         }
         refresh();
         if(packageQueue.isEmpty()){nextPackageStep();return;}

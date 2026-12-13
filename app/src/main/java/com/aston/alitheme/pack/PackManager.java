@@ -53,7 +53,13 @@ public class PackManager {
         File apk=new File(new File(outputDir,theme.id),"IconomorphPack.apk");
         SharedPreferences saved=context.getSharedPreferences("pack_"+theme.id,0);
         if(!apk.isFile()||apk.length()==0||saved.getInt("failed_count",0)>0)return true;
+        if(!matchesArchive(theme,apk,saved.getInt("version_code",0)))return true;
         try{return !buildState(theme).equals(saved.getString("input_state",""));}catch(IOException|RuntimeException e){return true;}
+    }
+    private boolean matchesArchive(ThemeStore.Theme theme,File apk,long version)
+    {
+        if(version<=0||!apk.isFile())return false;
+        try{PackageInfo info=pm.getPackageArchiveInfo(apk.getAbsolutePath(),0);return info!=null&&packageFor(theme).equals(info.packageName)&&(Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode)==version;}catch(RuntimeException e){return false;}
     }
     public File ensureBuilt(ProgressListener listener)throws Exception
     {
@@ -64,7 +70,7 @@ public class PackManager {
         synchronized(LOCK){
             if(theme==null)throw new IOException("请先选择图标");
             File apk=generatedApk(theme);
-            if(new IconPreferences(context).reuse()&&!needsBuild(theme)&&PackVerifier.verify(apk))return apk;
+            if(new IconPreferences(context).reuse()&&!needsBuild(theme)){try{if(PackVerifier.verify(apk))return apk;}catch(Exception e){report(listener,"已有 APK 校验失败，重新构建");}}
             return build(theme,listener);
         }
     }
@@ -80,14 +86,19 @@ public class PackManager {
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create pack directory");
         long installedVersion=0;
         try{PackageInfo info=pm.getPackageInfo(packageFor(theme),0);installedVersion=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(PackageManager.NameNotFoundException ignored){}
-        long next=Math.max(installedVersion,buildPrefs.getInt("version_code",0))+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
+        long previousVersion=0;
+        if(destination.isFile()){try{PackageInfo info=pm.getPackageArchiveInfo(destination.getAbsolutePath(),0);if(info!=null&&packageFor(theme).equals(info.packageName))previousVersion=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(RuntimeException ignored){}}
+        long next=Math.max(previousVersion,Math.max(installedVersion,buildPrefs.getInt("version_code",0)))+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
         File unsigned=new File(directory,"IconomorphPack-unsigned.apk"),tmp=new File(directory,"IconomorphPack.tmp.apk");
         try{
             report(listener,"扫描及生成图标…");IconPackData pack=new IconPackBuilder(context).build(theme,packageFor(theme),(int)next,"1.0");
             report(listener,"生成映射："+pack.getMappingCount()+"，失败："+pack.failedComponents.size()+"，重新渲染："+pack.renderedCount+"，缓存复用："+pack.reusedCount);new ApkBuilder(context).build(pack,unsigned);
             report(listener,"签名及验证 APK…");PackSigner.sign(unsigned,tmp);if(!PackVerifier.verify(tmp))throw new IOException("APK 验签失败");
+            if(!matchesArchive(theme,tmp,next))throw new IOException("APK 包名或版本校验失败");
+            if(!state.equals(buildState(theme)))throw new IOException("构建期间输入发生变化，请重新构建");
+            if(!buildPrefs.edit().remove("input_state").commit())throw new IOException("无法保存构建状态");
             java.nio.file.Files.move(tmp.toPath(),destination.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            buildPrefs.edit().putString("input_state",state).putInt("version_code",(int)next).putInt("drawable_count",pack.getDrawableCount()).putInt("mapping_count",pack.getMappingCount()).putInt("failed_count",pack.failedComponents.size()).putString("theme_name",theme.name).putString("theme_id",theme.id).putStringSet("scanned_components",new java.util.HashSet<>(pack.scannedComponents)).putLong("build_time",System.currentTimeMillis()).apply();
+            if(!buildPrefs.edit().putString("input_state",state).putInt("version_code",(int)next).putInt("drawable_count",pack.getDrawableCount()).putInt("mapping_count",pack.getMappingCount()).putInt("failed_count",pack.failedComponents.size()).putString("theme_name",theme.name).putString("theme_id",theme.id).putStringSet("scanned_components",new java.util.HashSet<>(pack.scannedComponents)).putLong("build_time",System.currentTimeMillis()).commit()){buildPrefs.edit().remove("input_state").apply();throw new IOException("APK 已生成，但构建记录保存失败，请重新构建");}
             report(listener,"构建完成，版本号："+next);return destination;
         }finally{unsigned.delete();tmp.delete();}
     }}

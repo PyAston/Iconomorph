@@ -78,6 +78,7 @@ public final class CompleteThemeStore
         JSONObject json=new JSONObject();json.put("kind","iconomorph-theme-project");json.put("format",2);json.put("name",project.name);
         json.put("description",project.description);json.put("author",project.author);json.put("version",project.version);
         ThemeStore.Theme linked=null;for(ThemeStore.Theme icon:new ThemeStore(context).list())if(icon.id.equals(project.iconId))linked=icon;
+        if(!project.iconId.isEmpty()&&linked==null)throw new IOException("关联图标资源不存在，请先修复主题关联");
         json.put("iconId",project.iconId);json.put("hasIcons",linked!=null);
         try(OutputStream raw=context.getContentResolver().openOutputStream(uri,"wt")){
             if(raw==null)throw new IOException("无法写入文件");
@@ -96,6 +97,7 @@ public final class CompleteThemeStore
     {
         JSONObject json;
         ThemeStore.Theme restored=null;
+        ThemeStore store=new ThemeStore(context);ThemeStore.Theme previous=store.active();
         try(InputStream raw=context.getContentResolver().openInputStream(uri)){
             if(raw==null)throw new IOException("无法读取文件");
             try(ZipInputStream zip=new ZipInputStream(raw)){
@@ -117,10 +119,10 @@ public final class CompleteThemeStore
                 }else if(zip.getNextEntry()!=null)throw new IOException("不支持的项目备份条目");
             }
         }
-        if(restored!=null){try{return create(json.getString("name"),restored.id,json.optString("description",""),json.optString("author",""),json.optString("version","1.0.0"));}catch(Exception e){new ThemeStore(context).remove(restored);throw e;}}
+        if(restored!=null){try{return create(json.getString("name"),restored.id,json.optString("description",""),json.optString("author",""),json.optString("version","1.0.0"));}catch(Exception e){try{store.remove(restored);}catch(Exception cleanup){e.addSuppressed(cleanup);}if(previous!=null)store.select(previous);throw e;}}
         String description=json.optString("description","");if(description.length()>1000)throw new IOException("描述超限");
         String iconId=json.optString("iconId","");
-        boolean exists=false;for(ThemeStore.Theme icon:new ThemeStore(context).list())if(icon.id.equals(iconId))exists=true;
+        boolean exists=false;if(json.optInt("format")==1)for(ThemeStore.Theme icon:store.list())if(icon.id.equals(iconId))exists=true;
         return create(json.getString("name"),exists?iconId:"",description,json.optString("author",""),json.optString("version","1.0.0"));
     }
 }
