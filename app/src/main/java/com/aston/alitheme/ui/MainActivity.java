@@ -53,6 +53,7 @@ public class MainActivity extends AppCompatActivity {
     private ApkInstaller installer;
     private ApkExporter exporter;
     private TextView status,log;
+    private DashboardView dashboard;
     private LinearLayout panel;
     private WorkspaceLayout workspace;
     private TextView iconSummary,compositionSummary,materialSummary,packSummary,iconSelectionSummary,projectSelectionSummary,materialSelectionSummary;
@@ -151,13 +152,15 @@ public class MainActivity extends AppCompatActivity {
             v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
         });
         panel=workspace.page(0);
-        section(getString(R.string.current_state));
-        status=text("",16);status.setTextIsSelectable(true);
-        dashboardBuild=button("前往图标管理",()->workspace.select(2));
-        button(getString(R.string.go_themes),()->workspace.select(1));
-        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setIndeterminate(true);panel.addView(progress);
-        section(getString(R.string.logs));log=text("",14);log.setTextIsSelectable(true);
+        dashboard=new DashboardView(this);
+        panel.addView(dashboard,new LinearLayout.LayoutParams(-1,-2));
+        dashboardBuild=dashboard.action("图标资源",R.drawable.nav_apps,()->workspace.select(2));
+        dashboard.action("主题管理",R.drawable.nav_themes,()->workspace.select(1));
+        dashboard.action("导入文件",R.drawable.action_import,()->openMultiple(batchImportPicker));
+        dashboard.action("存储管理",R.drawable.nav_settings,this::showStorage);
+        status=dashboard.status;
+        progress=dashboard.progress;
+        log=dashboard.log;
 
         panel=workspace.page(1);
         ResourceWorkspace projectWorkspace=new ResourceWorkspace(this);panel.addView(projectWorkspace,new LinearLayout.LayoutParams(-1,-2));panel=projectWorkspace.library;
@@ -220,14 +223,14 @@ public class MainActivity extends AppCompatActivity {
         section("存储与备份");
         storageButton=button("存储管理",this::showStorage);
         showSettingsTab(false);
-        panel=workspace.page(0);refreshButton=button(getString(R.string.refresh),this::refresh);
+        panel=workspace.page(0);refreshButton=dashboard.refresh;refreshButton.setOnClickListener(v->{if(!busy&&!picking)refresh();});
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
         busy=MUTATION.get();picking=pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
     }
     private Button compactButton(LinearLayout row,String title,Runnable action)
     {
         com.google.android.material.button.MaterialButton button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        button.setText(title);button.setAllCaps(false);button.setTextSize(13);button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(4),0,dp(4),0);button.setCornerRadius(dp(12));
+        button.setText(title);button.setAllCaps(false);button.setTextSize(13);int icon=ActionIcons.forLabel(title);if(icon!=0){button.setIconResource(icon);button.setIconSize(dp(16));button.setIconPadding(dp(4));button.setIconGravity(com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START);}button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(4),0,dp(4),0);button.setCornerRadius(dp(12));
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(48),1);params.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(button,params);
         button.setOnClickListener(v->{if(!busy&&!picking)action.run();});
         return button;
@@ -727,7 +730,7 @@ public class MainActivity extends AppCompatActivity {
         if(!id.equals(statusThemeId)){statusThemeId=id;changeStatus="尚未检查";selectedStale=true;}
         if(scan){if(enabled)requestStatus(active);else{statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);}}
         boolean generated=packs.hasGeneratedApk();PackageInfo installed=packs.getInstalledInfo();String installedLabel=installed==null?"未安装":String.valueOf(installed.applicationInfo==null?PackManager.PACKAGE_NAME:installed.applicationInfo.loadLabel(getPackageManager()))+" / "+packs.getInstalledVersionCode();status.setText("当前素材："+(active==null?"未导入":active.name+"（"+new ThemeResources(active).getCount()+" PNG）")+"\n已安装图标包："+installedLabel+"\n本地生成："+(generated?packs.getGeneratedThemeName()+" / "+packs.getMappingCount()+" 个映射 / "+packs.getFailedCount()+" 个失败 / "+format(packs.getGeneratedApkSize()):"无")+"\n应用变更："+(busy?"处理中…":changeStatus)+"\n生成数据占用："+(busy?"处理中…":cacheStatus));updatePageSummaries(active,installedLabel,generated);refreshCatalogs();if(workspace.selected()==3){if(busy||picking)closeComposition();else loadComposition();}CompleteThemeStore.Project project=projects.active();
-        dashboardBuild.setEnabled(enabled);editorPark.setEnabled(enabled);
+        dashboardBuild.setEnabled(enabled);dashboard.setActionsEnabled(enabled);dashboard.update(projects.list().size(),themes.list().size(),active==null?"未选择":active.name,installedLabel,generated?format(packs.getGeneratedApkSize()):"尚未生成",busy);editorPark.setEnabled(enabled);
         if(busy)editorStatus.setText("处理中…");importButton.setEnabled(enabled);folderButton.setEnabled(enabled);
         templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);restoreButton.setEnabled(enabled);
         iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);storageButton.setEnabled(enabled);
