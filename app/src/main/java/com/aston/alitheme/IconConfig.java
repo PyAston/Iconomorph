@@ -27,6 +27,21 @@ public class IconConfig {
                 prefs.getBoolean("render_border",true),prefs.getInt("render_adaptive",0));
     }
 
+    public CompositionSettings getComposition(AppScanner.AppEntry app)
+    {
+        CompositionSettings global=getComposition();
+        return new CompositionSettings(global.size,prefs.getInt(key(app,"x"),global.x),prefs.getInt(key(app,"y"),global.y),
+                prefs.getInt(key(app,"rotation"),global.rotation),prefs.getInt(key(app,"opacity"),global.opacity),global.pattern,global.mask,global.border,global.adaptiveMode);
+    }
+    public boolean hasGeometryOverride(AppScanner.AppEntry app){return prefs.contains(key(app,"x"))||prefs.contains(key(app,"y"))||prefs.contains(key(app,"rotation"))||prefs.contains(key(app,"opacity"));}
+    public void saveGeometry(AppScanner.AppEntry app,CompositionSettings value,boolean override)
+    {
+        SharedPreferences.Editor editor=prefs.edit();
+        if(override)editor.putInt(key(app,"x"),value.x).putInt(key(app,"y"),value.y).putInt(key(app,"rotation"),value.rotation).putInt(key(app,"opacity"),value.opacity);
+        else for(String suffix:new String[]{"x","y","rotation","opacity"})editor.remove(key(app,suffix));
+        editor.apply();
+    }
+
     public void saveComposition(CompositionSettings value,float scale)
     {
         if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IllegalArgumentException("Invalid scale");
@@ -51,7 +66,7 @@ public class IconConfig {
         if(overrideScale)editor.putFloat(key(a,"scale"),scale);else editor.remove(key(a,"scale"));
         editor.apply();
     }
-    public void reset(AppScanner.AppEntry a){prefs.edit().remove(key(a,"mode")).remove(key(a,"icon")).remove(key(a,"scale")).apply();}
+    public void reset(AppScanner.AppEntry a){prefs.edit().remove(key(a,"mode")).remove(key(a,"icon")).remove(key(a,"scale")).remove(key(a,"x")).remove(key(a,"y")).remove(key(a,"rotation")).remove(key(a,"opacity")).apply();}
     public String getModeName(AppScanner.AppEntry a){return new String[]{"自动匹配","手动指定","强制合成","保留原生","自定义 PNG"}[Math.max(0,Math.min(4,getMode(a)))];}
     private String digest(String key){try{byte[] bytes=MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));StringBuilder b=new StringBuilder();for(byte x:bytes)b.append(String.format(java.util.Locale.ROOT,"%02x",x&255));return b.toString();}catch(Exception e){throw new IllegalStateException(e);}}
     public File customFile(AppScanner.AppEntry a){return theme==null?null:new File(theme.custom(),digest(a.getComponent())+".png");}

@@ -63,7 +63,7 @@ final class RenderCache
     String key(AppScanner.AppEntry app,IconGenerator generator)throws IOException
     {
         MessageDigest d=digest();
-        CompositionSettings s=config.getComposition();
+        CompositionSettings s=config.getComposition(app);
         int mode=config.getMode(app);
         String source=generator.getSourceName(app);
         add(d,environment);add(d,app.getComponent());add(d,""+mode);add(d,""+s.size);

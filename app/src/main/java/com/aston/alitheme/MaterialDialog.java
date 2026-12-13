@@ -48,12 +48,28 @@ final class MaterialDialog
             info.setText(options.outWidth+" × "+options.outHeight+" px / "+file.length()+" bytes / 显式引用 "+store.references(name));
         }else info.setText("尚未设置");
         content.addView(info);
+        Button refs=new Button(activity);refs.setText("查看引用应用");content.addView(refs);
+        refs.setOnClickListener(v->showReferences(name));
         AlertDialog.Builder builder=new AlertDialog.Builder(activity).setTitle(name).setView(content)
             .setPositiveButton("替换 / 设置",(d,w)->picker.pick(name)).setNegativeButton("关闭",null);
         if(file!=null&&!MaterialStore.required(name))builder.setNeutralButton("更多",(d,w)->more(name));
         AlertDialog dialog=builder.create();
         dialog.setOnDismissListener(d->{image.setImageDrawable(null);});
         dialog.show();
+    }
+
+    private void showReferences(String name)
+    {
+        List<String> references=new ArrayList<>();
+        IconGenerator generator=new IconGenerator(activity,theme);
+        try{
+            for(AppScanner.AppEntry app:new AppScanner(activity).scan()){
+                if(PackManager.isManagedPackage(app.packageName))continue;
+                if(generator.isMatched(app)&&name.equalsIgnoreCase(generator.getSourceName(app)))references.add(app.name+" · "+app.packageName);
+            }
+        }finally{generator.release();}
+        new AlertDialog.Builder(activity).setTitle("当前设备引用："+references.size()).setItems(references.toArray(new String[0]),null)
+            .setMessage(references.isEmpty()?"当前设备没有有效应用映射":String.join("\n",references)).setPositiveButton("关闭",null).show();
     }
 
     private void more(String name){

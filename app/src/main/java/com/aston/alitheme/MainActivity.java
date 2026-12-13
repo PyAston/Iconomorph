@@ -137,6 +137,7 @@ public class MainActivity extends AppCompatActivity {
 
         panel=workspace.page(4);section("应用映射");materialSummary=text("",14);
         iconsButton=button("编辑应用图标与批量设置",()->startActivity(new Intent(this,IconManagerActivity.class)));
+        button("图标适配统计与素材检查",this::showIconAudit);
         section("图片素材");
         assetsButton=button("新增 PNG 素材",()->{ThemeStore.Theme icon=themes.active();if(icon!=null)pickMaterials(icon,null);});
         materialCatalog=new CatalogView(this);panel.addView(materialCatalog);
@@ -226,6 +227,24 @@ public class MainActivity extends AppCompatActivity {
             int index=spinner.getSelectedItemPosition();String id=index<=0?"":icons.get(index-1).id;
             runTask(()->{projects.configure(project,id,description.getText().toString());return "主题设置已保存";},false);
         }).show();
+    }
+    private void showIconAudit()
+    {
+        ThemeStore.Theme icon=themes.active();if(icon==null||busy||picking)return;
+        final IconAudit[] report={null};
+        runTask(()->{report[0]=IconAudit.inspect(this,icon);return "素材检查完成";},false,()->{
+            IconAudit audit=report[0];if(audit==null)return;
+            new AlertDialog.Builder(this).setTitle("图标适配统计").setMessage(audit.summary()+"\n（覆盖率基于配置推算，不代表实际构建成功率）")
+                .setPositiveButton("查看问题",(d,w)->{
+                    StringBuilder detail=new StringBuilder();
+                    for(String line:audit.missing)detail.append("失效引用：").append(line).append('\n');
+                    for(String line:audit.unused)detail.append("未使用候选：").append(line).append('\n');
+                    for(String line:audit.duplicates)detail.append("重复内容：").append(line).append('\n');
+                    TextView text=new TextView(this);text.setText(detail.length()==0?"未发现问题":detail.toString());text.setTextIsSelectable(true);
+                    text.setPadding(dp(16),dp(8),dp(16),dp(8));ScrollView scroll=new ScrollView(this);scroll.addView(text);
+                    new AlertDialog.Builder(this).setTitle("检查详情").setView(scroll).setPositiveButton("关闭",null).show();
+                }).setNegativeButton("关闭",null).show();
+        });
     }
     private void createBlankIcon()
     {

@@ -19,6 +19,12 @@ final class CompositionDialog
     private CheckBox pattern,mask,border;
     private IconRenderer renderer;
     private Bitmap original,rendered;
+    private ImageView sourceImage;
+    private AppScanner.AppEntry previewApp;
+    private final java.util.List<AppScanner.AppEntry> samples=new java.util.ArrayList<>();
+    private LinearLayout sampleRow;
+    private boolean compareMany;
+    private final Runnable renderTask=this::renderNow;
     private boolean closed,updating;
 
     CompositionDialog(AppCompatActivity activity,ThemeStore.Theme theme,Runnable saved)
@@ -48,7 +54,24 @@ final class CompositionDialog
         previewPanel.addView(cover,new LinearLayout.LayoutParams(dp(88),dp(88)));
         previewPanel.addView(coverLabel);
         TextView sampleLabel=new TextView(activity);sampleLabel.setText("实时合成预览（原生图标）");previewPanel.addView(sampleLabel);
-        previewPanel.addView(image,params);
+        LinearLayout comparison=new LinearLayout(activity);comparison.setGravity(Gravity.CENTER);
+        sourceImage=new ImageView(activity);sourceImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        comparison.addView(sourceImage,new LinearLayout.LayoutParams(dp(88),dp(88)));
+        comparison.addView(image,new LinearLayout.LayoutParams(dp(128),dp(128)));
+        previewPanel.addView(comparison);
+        TextView compareLabel=new TextView(activity);compareLabel.setText("原生图标 / 合成效果");previewPanel.addView(compareLabel);
+        Button pick=new Button(activity);pick.setText("选择预览应用");previewPanel.addView(pick);
+        pick.setOnClickListener(v->choosePreview());
+        CheckBox many=new CheckBox(activity);many.setText("多应用同步预览");previewPanel.addView(many);
+        sampleRow=new LinearLayout(activity);sampleRow.setGravity(Gravity.CENTER);previewPanel.addView(sampleRow,new LinearLayout.LayoutParams(-1,-2));
+        many.setOnCheckedChangeListener((v,checked)->{compareMany=checked;preview();});
+        Spinner background=new Spinner(activity);
+        background.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"默认背景","白色背景","黑色背景","灰色背景"}));
+        previewPanel.addView(background);
+        background.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> p,android.view.View v,int pos,long id){int color=new int[]{0x00000000,0xffffffff,0xff000000,0xff808080}[pos];sourceImage.setBackgroundColor(color);image.setBackgroundColor(color);sampleRow.setBackgroundColor(color);}
+            public void onNothingSelected(AdapterView<?> p){}
+        });
         sizes=new Spinner(activity);
         String[] labels=new String[CompositionSettings.SIZES.length];
         int selected=2;
@@ -81,6 +104,15 @@ final class CompositionDialog
         try{previewDrawable=activity.getPackageManager().getApplicationIcon("com.android.contacts");}
         catch(android.content.pm.PackageManager.NameNotFoundException e){previewDrawable=activity.getDrawable(R.drawable.iconomorph_launcher);}
         original=new IconExtractor(activity).toBitmap(previewDrawable,512);
+        for(AppScanner.AppEntry app:new AppScanner(activity).scan()){
+            if(PackManager.isManagedPackage(app.packageName))continue;
+            if(app.packageName.equals("com.android.contacts"))previewApp=app;
+            if(samples.size()<6&&!samples.stream().anyMatch(a->a.packageName.equals(app.packageName)))samples.add(app);
+        }
+        adaptive.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> p,android.view.View v,int pos,long id){preview();}
+            public void onNothingSelected(AdapterView<?> p){}
+        });
         sizes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View view,int position,long id){preview();}
             public void onNothingSelected(android.widget.AdapterView<?> parent){}
@@ -121,9 +153,11 @@ final class CompositionDialog
     {
         if(closed)return;
         closed=true;
+        if(layout!=null)layout.removeCallbacks(renderTask);
+        if(sourceImage!=null)sourceImage.setImageDrawable(null);
         if(image!=null)image.setImageDrawable(null);
         rendered=null;
-        if(original!=null)original.recycle();
+        original=null;
         if(renderer!=null)renderer.release();
     }
 
@@ -168,14 +202,43 @@ final class CompositionDialog
                 pattern.isChecked(),mask.isChecked(),border.isChecked(),Math.max(0,adaptive.getSelectedItemPosition()));
     }
 
+    private void choosePreview()
+    {
+        java.util.List<AppScanner.AppEntry> apps=new AppScanner(activity).scan();
+        apps.removeIf(a->PackManager.isManagedPackage(a.packageName));
+        String[] labels=new String[apps.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=apps.get(i).name+" · "+apps.get(i).packageName;
+        new AlertDialog.Builder(activity).setTitle("选择预览应用").setItems(labels,(d,w)->{previewApp=apps.get(w);preview();}).setNegativeButton("取消",null).show();
+    }
+
     private void preview()
     {
         if(closed||updating||renderer==null||original==null)return;
-        renderer.setComposition(value());
-        renderer.setScale((scale.getProgress()+10)/100f);
-        Bitmap next=renderer.render(original);
-        image.setImageBitmap(next);
-        rendered=next;
+        layout.removeCallbacks(renderTask);layout.postDelayed(renderTask,60);
+    }
+
+    private void renderNow()
+    {
+        if(closed||renderer==null)return;
+        CompositionSettings settings=value();
+        renderer.setComposition(settings);renderer.setScale((scale.getProgress()+10)/100f);
+        IconExtractor extractor=new IconExtractor(activity);
+        Bitmap raw=previewApp==null?original:extractor.extract(previewApp,settings.size,settings.adaptiveMode);
+        try{
+            sourceImage.setImageBitmap(previewApp==null?original:extractor.extract(previewApp,settings.size));
+            rendered=raw==null?null:renderer.render(raw);image.setImageBitmap(rendered);
+        }finally{if(raw!=null&&raw!=original)raw.recycle();}
+        sampleRow.removeAllViews();
+        if(compareMany){
+            for(AppScanner.AppEntry app:samples.subList(0,Math.min(4,samples.size()))){
+                Bitmap source=extractor.extract(app,settings.size,settings.adaptiveMode);
+                if(source==null)continue;
+                Bitmap result;
+                try{result=renderer.render(source);}finally{source.recycle();}
+                ImageView tile=new ImageView(activity);tile.setImageBitmap(result);tile.setContentDescription(app.name);
+                sampleRow.addView(tile,new LinearLayout.LayoutParams(0,dp(64),1));
+            }
+        }
     }
 
     private int dp(int n)

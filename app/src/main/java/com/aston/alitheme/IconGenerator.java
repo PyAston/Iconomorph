@@ -12,12 +12,12 @@ public class IconGenerator {
         theme=new ThemeResources(selected);matcher=new IconMatcher(theme);extractor=new IconExtractor(context);renderer=new IconRenderer(theme);config=new IconConfig(context,selected);
     }
     public Bitmap generate(AppScanner.AppEntry app){return preview(app,config.getMode(app),config.getThemeIcon(app),config.getScale(app));}
-    public Bitmap preview(AppScanner.AppEntry app,int mode,String name,float scale){
+    public Bitmap preview(AppScanner.AppEntry app,int mode,String name,float scale){return preview(app,mode,name,scale,config.getComposition(app));}
+    public Bitmap preview(AppScanner.AppEntry app,int mode,String name,float scale,CompositionSettings settings){
         if(mode==IconConfig.ORIGINAL)return extractor.extract(app,config.getComposition().size);
         if(mode==IconConfig.CUSTOM){Bitmap b=ThemeResources.decode(config.customFile(app));if(b==null)throw new IllegalStateException("自定义图片不存在");return b;}
         if(mode==IconConfig.THEME){Bitmap b=theme.getBitmap(name);if(b==null)throw new IllegalStateException("指定主题素材不存在");return b;}
         if(mode==IconConfig.AUTO){String match=match(app);if(match!=null){Bitmap b=theme.getBitmap(match);if(b!=null)return b;}}
-        CompositionSettings settings=config.getComposition();
         Bitmap original=extractor.extract(app,settings.size,settings.adaptiveMode);if(original==null)return null;
         try{renderer.setComposition(settings);renderer.setScale(scale);return renderer.render(original);}finally{original.recycle();}
     }
