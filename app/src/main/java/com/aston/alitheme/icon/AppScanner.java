@@ -1,6 +1,5 @@
 package com.aston.alitheme.icon;
 
-
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -26,8 +25,7 @@ public class AppScanner
         public final String resourcePackageName;
         public final int iconResId;
 
-        public AppEntry(String name, String packageName, String activityName,
-                        String resourcePackageName, int iconResId)
+        public AppEntry(String name, String packageName, String activityName, String resourcePackageName, int iconResId)
         {
             this.name = name;
             this.packageName = packageName;
@@ -60,13 +58,14 @@ public class AppScanner
             String activityName;
             String resourcePackageName;
             int iconResId;
+            CharSequence label;
 
             if (result.activityInfo == null)
             {
                 continue;
             }
 
-            CharSequence label = result.loadLabel(pm);
+            label = result.loadLabel(pm);
             name = label == null ? result.activityInfo.packageName : label.toString();
             packageName = result.activityInfo.packageName;
             activityName = result.activityInfo.name;
@@ -74,8 +73,7 @@ public class AppScanner
             resourcePackageName = result.resolvePackageName != null
                     ? result.resolvePackageName : packageName;
 
-            apps.add(new AppEntry(name, packageName, activityName,
-                    resourcePackageName, iconResId));
+            apps.add(new AppEntry(name, packageName, activityName, resourcePackageName, iconResId));
         }
 
         apps.sort((a, b) -> a.name.compareToIgnoreCase(b.name));

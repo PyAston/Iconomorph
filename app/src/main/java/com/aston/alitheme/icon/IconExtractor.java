@@ -1,6 +1,5 @@
 package com.aston.alitheme.icon;
 
-
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
@@ -53,6 +52,7 @@ public class IconExtractor
         Bitmap bitmap;
         Canvas canvas;
         Rect oldBounds;
+        boolean success = false;
 
         if (drawable == null || size <= 0)
         {
@@ -67,25 +67,37 @@ public class IconExtractor
         {
             drawable.setBounds(0, 0, size, size);
             drawable.draw(canvas);
+            success = true;
         }
         finally
         {
             drawable.setBounds(oldBounds);
+            if (!success)
+            {
+                bitmap.recycle();
+            }
         }
 
         return bitmap;
     }
 
-    public Bitmap extract(AppScanner.AppEntry app,int size,int adaptiveMode)
+    public Bitmap extract(AppScanner.AppEntry app, int size, int adaptiveMode)
     {
-        Drawable drawable=getOriginalIcon(app);
-        if(drawable instanceof android.graphics.drawable.AdaptiveIconDrawable && adaptiveMode!=0)
+        Drawable drawable;
+        Drawable layer;
+        android.graphics.drawable.AdaptiveIconDrawable adaptive;
+
+        drawable = getOriginalIcon(app);
+        if (drawable instanceof android.graphics.drawable.AdaptiveIconDrawable && adaptiveMode != 0)
         {
-            android.graphics.drawable.AdaptiveIconDrawable adaptive=(android.graphics.drawable.AdaptiveIconDrawable)drawable;
-            Drawable layer=adaptiveMode==1?adaptive.getForeground():adaptive.getBackground();
-            if(layer!=null)return toBitmap(layer,size);
+            adaptive = (android.graphics.drawable.AdaptiveIconDrawable) drawable;
+            layer = adaptiveMode == 1 ? adaptive.getForeground() : adaptive.getBackground();
+            if (layer != null)
+            {
+                return toBitmap(layer, size);
+            }
         }
-        return toBitmap(drawable,size);
+        return toBitmap(drawable, size);
     }
 
     public Bitmap extract(AppScanner.AppEntry app, int size)
