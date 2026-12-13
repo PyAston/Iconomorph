@@ -62,12 +62,27 @@ public class MainActivity extends AppCompatActivity {
         TextView value=new TextView(this);SeekBar bar=new SeekBar(this);bar.setMax(190);bar.setProgress(Math.round(config.getDefaultScale()*100)-10);
         value.setText("默认合成缩放："+(bar.getProgress()+10)+"%");content.addView(value);content.addView(bar);
         TextView tip=new TextView(this);tip.setText("仅影响未设置独立缩放的自动合成图标，专属及自定义图片不变。保存后重新生成。");content.addView(tip);
+        ImageView image=new ImageView(this);
+        LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(dp(112),dp(112));previewParams.gravity=android.view.Gravity.CENTER_HORIZONTAL;content.addView(image,0,previewParams);
+        IconRenderer previewRenderer=new IconRenderer(new ThemeResources(theme));
+        android.graphics.Bitmap original=new IconExtractor(this).toBitmap(getDrawable(R.drawable.iconomorph_launcher),192);
+        final android.graphics.Bitmap[] rendered={null};
+        Runnable preview=()->{
+            previewRenderer.setScale((bar.getProgress()+10)/100f);
+            android.graphics.Bitmap next=previewRenderer.render(original);
+            image.setImageBitmap(next);
+            if(rendered[0]!=null)rendered[0].recycle();
+            rendered[0]=next;
+        };
+        preview.run();
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int progress,boolean fromUser){value.setText("默认合成缩放："+(progress+10)+"%");}
+            public void onProgressChanged(SeekBar s,int progress,boolean fromUser){value.setText("默认合成缩放："+(progress+10)+"%");preview.run();}
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
         });
-        new AlertDialog.Builder(this).setTitle("当前主题默认缩放").setView(content).setNegativeButton("取消",null).setNeutralButton("恢复50%",(d,w)->{config.setDefaultScale(0.5f);append("默认缩放已恢复，请重新生成");}).setPositiveButton("保存",(d,w)->{config.setDefaultScale((bar.getProgress()+10)/100f);append("默认缩放已保存，请重新生成");}).show();
+        AlertDialog scaleDialog=new AlertDialog.Builder(this).setTitle("当前主题默认缩放").setView(content).setNegativeButton("取消",null).setNeutralButton("恢复50%",(d,w)->{config.setDefaultScale(0.5f);append("默认缩放已恢复，请重新生成");}).setPositiveButton("保存",(d,w)->{config.setDefaultScale((bar.getProgress()+10)/100f);append("默认缩放已保存，请重新生成");}).create();
+        scaleDialog.setOnDismissListener(d->{image.setImageDrawable(null);if(rendered[0]!=null)rendered[0].recycle();if(original!=null)original.recycle();previewRenderer.release();});
+        scaleDialog.show();
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setPadding(0,dp(8),0,dp(8));panel.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;}

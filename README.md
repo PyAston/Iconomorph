@@ -73,3 +73,10 @@ For copyright and rights-holder concerns, see [DISCLAIMER.md](DISCLAIMER.md).
 The product name is Iconomorph. The legacy Android application ID, generated-pack ID, DEX entry class, private APK filename and signing-key alias are intentionally retained as internal compatibility identifiers so that existing installations, imported themes and signing keys remain usable. They are not the product name.
 
 Iconomorph is the current project name (formerly SamsungIconCreater). Historical copyright notices are retained.
+
+## Current development features / 当前新增功能
+
+- Independent manager vector icon and explicit pattern PNG as the generated APK cover. The cover is not an iconback or selectable application icon.
+- Local launcher-component change detection against the last successful build, refreshed while the manager is open and on return; no persistent background service.
+- Per-theme default composition scale (10–200%) with live sample preview. Explicit per-app scales take precedence; reset an app to inherit the theme default.
+- Individual component names are not logged during normal pack generation.

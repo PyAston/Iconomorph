@@ -36,7 +36,7 @@ public class IconExtractor
         }
         catch (Exception e)
         {
-            Log.w("AliTheme", "Icon resource failed: " + app.packageName, e);
+            Log.w("Iconomorph", "Unable to load an icon resource");
         }
 
         return null;
