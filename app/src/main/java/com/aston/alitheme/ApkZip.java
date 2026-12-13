@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mtz2ThemePark contributors
+// Adapted from chan1108/Mtz2ThemePark; see LICENSES/Mtz2ThemePark-MIT.txt.
 package com.aston.alitheme;
 
 import java.io.BufferedOutputStream;

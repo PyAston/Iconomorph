@@ -1,0 +1,23 @@
+SamsungIconCreater / AliTheme — Third-party notices
+
+Project source: MIT License, see LICENSE.
+
+Mtz2ThemePark (https://github.com/chan1108/Mtz2ThemePark)
+Copyright (c) 2026 Mtz2ThemePark contributors.
+MIT License. Upstream revision: e04804200fa7dd8ff02aba67bd2837c762978b2c.
+Adapted files: Bin.java, Axml.java, Arsc.java, ApkZip.java (package namespace changed).
+Original license: LICENSES/Mtz2ThemePark-MIT.txt; also bundled in the manager APK assets.
+The upstream project was used as a reference for APK construction and signing.
+
+Android Open Source Project apksig (com.android.tools.build:apksig:8.7.3)
+Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0
+AndroidX and Material Components dependencies also have their own upstream licenses.
+JUnit 4.13.2 (test dependency): Eclipse Public License 1.0.
+See app/build.gradle.kts and gradle/libs.versions.toml for declared dependencies.
+These dependencies are not relicensed under the project's MIT license. Distributors
+must retain applicable upstream license and NOTICE texts, including transitive
+dependencies. This list identifies direct dependencies; it is not a complete SBOM.
+
+Samsung, One UI, Good Lock, Theme Park, Xiaomi and third-party icons belong to
+their respective owners. No endorsement or affiliation is implied. Imported theme
+assets and generated packs containing such assets are not licensed by this project.

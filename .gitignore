@@ -1,15 +1,41 @@
+# Android Studio / Gradle local data
+.idea/
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.gradle/
+**/build/
 local.properties
+.externalNativeBuild/
+.cxx/
+captures/
+.DS_Store
+Thumbs.db
+
+# Generated packages and signing material
+*.apk
+*.aab
+*.apks
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+key.properties
+
+# Local test artifacts
+/before.txt
+/after.txt
+/icon_default.txt
+/icon_report.txt
+/icon_themed.txt
+/overlay.txt
+/GeneratedPacks/
+/OriginalIcons/
+/AliIcons/
+/IconPackBuild/
+/UserThemes/
+/app/src/main/assets/ali/
+*.log
+
+# Required build inputs are intentionally tracked:
+# gradle/wrapper/gradle-wrapper.jar
+# app/src/main/assets/pack_classes.dex
