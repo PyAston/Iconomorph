@@ -26,6 +26,10 @@ final class CompositionDialog
     private boolean compareMany;
     private final Runnable renderTask=this::renderNow;
     private boolean closed,updating;
+    private final java.util.ArrayList<CompositionPresets.Snapshot> history=new java.util.ArrayList<>();
+    private int historyIndex=-1;
+    private Button undoButton,redoButton;
+    private final Runnable historyTask=this::recordHistory;
 
     CompositionDialog(AppCompatActivity activity,ThemeStore.Theme theme,Runnable saved)
     {
@@ -101,12 +105,12 @@ final class CompositionDialog
         TextView note=new TextView(activity);note.setText(R.string.adaptive_hint);content.addView(note);
         renderer=new IconRenderer(new ThemeResources(theme));
         android.graphics.drawable.Drawable previewDrawable;
-        try{previewDrawable=activity.getPackageManager().getApplicationIcon("com.android.contacts");}
+        try{previewDrawable=activity.getPackageManager().getApplicationIcon(new IconPreferences(activity).previewPackage());}
         catch(android.content.pm.PackageManager.NameNotFoundException e){previewDrawable=activity.getDrawable(R.drawable.iconomorph_launcher);}
         original=new IconExtractor(activity).toBitmap(previewDrawable,512);
         for(AppScanner.AppEntry app:new AppScanner(activity).scan()){
             if(PackManager.isManagedPackage(app.packageName))continue;
-            if(app.packageName.equals("com.android.contacts"))previewApp=app;
+            if(app.packageName.equals(new IconPreferences(activity).previewPackage()))previewApp=app;
             if(samples.size()<6&&!samples.stream().anyMatch(a->a.packageName.equals(app.packageName)))samples.add(app);
         }
         adaptive.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
@@ -133,6 +137,12 @@ final class CompositionDialog
         actions.addView(reset,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(save,new LinearLayout.LayoutParams(0,-2,1));
         content.addView(actions);
+        LinearLayout historyActions=new LinearLayout(activity);undoButton=new Button(activity);redoButton=new Button(activity);
+        undoButton.setText("撤销");redoButton.setText("重做");
+        historyActions.addView(undoButton,new LinearLayout.LayoutParams(0,-2,1));historyActions.addView(redoButton,new LinearLayout.LayoutParams(0,-2,1));content.addView(historyActions);
+        undoButton.setOnClickListener(v->moveHistory(-1));redoButton.setOnClickListener(v->moveHistory(1));
+        Button presets=new Button(activity);presets.setText("管理合成参数预设");content.addView(presets);presets.setOnClickListener(v->presetMenu());
+        recordHistory();
         TextView hint=new TextView(activity);hint.setText(R.string.save_hint);content.addView(hint);
         preview();
         arrange(dp(activity.getResources().getConfiguration().screenWidthDp-240));
@@ -153,7 +163,7 @@ final class CompositionDialog
     {
         if(closed)return;
         closed=true;
-        if(layout!=null)layout.removeCallbacks(renderTask);
+        if(layout!=null){layout.removeCallbacks(renderTask);layout.removeCallbacks(historyTask);}
         if(sourceImage!=null)sourceImage.setImageDrawable(null);
         if(image!=null)image.setImageDrawable(null);
         rendered=null;
@@ -215,6 +225,59 @@ final class CompositionDialog
     {
         if(closed||updating||renderer==null||original==null)return;
         layout.removeCallbacks(renderTask);layout.postDelayed(renderTask,60);
+        layout.removeCallbacks(historyTask);layout.postDelayed(historyTask,250);
+    }
+
+    private CompositionPresets.Snapshot snapshot(){return new CompositionPresets.Snapshot(value(),scale.getProgress()+10);}
+    private void recordHistory()
+    {
+        if(closed||updating||undoButton==null)return;
+        CompositionPresets.Snapshot state=snapshot();
+        if(historyIndex>=0&&history.get(historyIndex).encode().equals(state.encode()))return;
+        while(history.size()>historyIndex+1)history.remove(history.size()-1);
+        history.add(state);if(history.size()>50)history.remove(0);
+        historyIndex=history.size()-1;updateHistoryButtons();
+    }
+    private void updateHistoryButtons(){undoButton.setEnabled(historyIndex>0);redoButton.setEnabled(historyIndex+1<history.size());}
+    private void applySnapshot(CompositionPresets.Snapshot state)
+    {
+        updating=true;
+        try{
+            CompositionSettings s=state.settings;
+            for(int i=0;i<CompositionSettings.SIZES.length;i++)if(CompositionSettings.SIZES[i]==s.size)sizes.setSelection(i);
+            adaptive.setSelection(s.adaptiveMode);scale.setProgress(state.scale-10);
+            x.setProgress(s.x+50);y.setProgress(s.y+50);rotation.setProgress(s.rotation+180);opacity.setProgress(s.opacity);
+            pattern.setChecked(s.pattern);mask.setChecked(s.mask);border.setChecked(s.border);
+        }finally{updating=false;}
+        layout.removeCallbacks(historyTask);layout.removeCallbacks(renderTask);layout.post(renderTask);
+    }
+    private void moveHistory(int delta)
+    {
+        layout.removeCallbacks(historyTask);
+        if(delta<0)recordHistory();
+        int next=historyIndex+delta;if(next<0||next>=history.size())return;
+        historyIndex=next;applySnapshot(history.get(next));updateHistoryButtons();
+    }
+    private void presetMenu()
+    {
+        CompositionPresets presets=new CompositionPresets(activity);
+        new AlertDialog.Builder(activity).setTitle("合成参数预设").setItems(new String[]{"保存当前参数","加载预设","删除预设"},(d,w)->{
+            if(w==0){
+                EditText name=new EditText(activity);name.setSingleLine(true);name.setHint("预设名称");
+                new AlertDialog.Builder(activity).setTitle("保存预设").setView(name).setNegativeButton("取消",null).setPositiveButton("保存",(a,b)->{
+                    String key=name.getText().toString().trim();
+                    Runnable save=()->{try{presets.save(key,snapshot());Toast.makeText(activity,"已保存预设",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();}};
+                    if(presets.names().contains(key))new AlertDialog.Builder(activity).setMessage("覆盖同名预设？").setNegativeButton("取消",null).setPositiveButton("覆盖",(x,y)->save.run()).show();else save.run();
+                }).show();
+            }else{
+                String[] names=presets.names().toArray(new String[0]);
+                if(names.length==0){Toast.makeText(activity,"尚无预设",Toast.LENGTH_SHORT).show();return;}
+                new AlertDialog.Builder(activity).setTitle(w==1?"加载预设":"删除预设").setItems(names,(a,b)->{
+                    if(w==1){try{recordHistory();applySnapshot(presets.load(names[b]));recordHistory();}catch(Exception e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show();}}
+                    else new AlertDialog.Builder(activity).setMessage("删除 "+names[b]+"？").setNegativeButton("取消",null).setPositiveButton("删除",(x,y)->presets.remove(names[b])).show();
+                }).setNegativeButton("取消",null).show();
+            }
+        }).setNegativeButton("关闭",null).show();
     }
 
     private void renderNow()

@@ -44,7 +44,10 @@ public final class ThemeStore {
         return null;
     }
     public void select(Theme theme) { prefs.edit().putString("active",theme.id).apply(); }
-    public Theme importZip(Uri uri, String name) throws IOException {
+    public Theme importZip(Uri uri,String name)throws IOException {
+        try(InputStream input=context.getContentResolver().openInputStream(uri)){if(input==null)throw new IOException("无法读取 ZIP");return importZip(input,name,false);}
+    }
+    public Theme importZip(InputStream input,String name,boolean defaults)throws IOException {
         if (name == null || name.trim().isEmpty() || name.trim().length()>100) throw new IOException("请输入主题名称");
         if (!root.isDirectory() && !root.mkdirs()) throw new IOException("无法创建主题目录");
         String id = UUID.randomUUID().toString();
@@ -53,8 +56,7 @@ public final class ThemeStore {
         long total=0; int entries=0, count=0;
         Set<String> names = new HashSet<>();
         try {
-            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new IOException("无法读取 ZIP");
+            {
                 try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(input))) {
                     ZipEntry entry;
                     byte[] buffer = new byte[8192];
@@ -86,12 +88,26 @@ public final class ThemeStore {
                 }
             }
             if (count==0) throw new IOException("ZIP 中没有 PNG 素材");
-            if (!names.contains("icon_pattern.png") || !names.contains("icon_mask.png")) throw new IOException("缺少 icon_pattern.png 或 icon_mask.png，无法生成通用图标");
+            if (!names.contains("icon_pattern.png") || !names.contains("icon_mask.png")){
+                if(!defaults)throw new IOException("缺少 icon_pattern.png 或 icon_mask.png");
+                if(count+(names.contains("icon_pattern.png")?0:1)+(names.contains("icon_mask.png")?0:1)>3000)throw new IOException("素材数量超限");
+                if(!names.contains("icon_pattern.png"))writeDefaultLayer(new File(icons,"icon_pattern.png"),0xffdce3ed);
+                if(!names.contains("icon_mask.png"))writeDefaultLayer(new File(icons,"icon_mask.png"),0xffffffff);
+            }
             File dest=new File(root,id);
             if (!staging.renameTo(dest)) throw new IOException("主题保存失败");
             prefs.edit().putString("name_"+id,name.trim()).putString("active",id).apply();
             return new Theme(id,name.trim(),dest);
         } finally { deleteTree(staging); }
+    }
+    private static void writeDefaultLayer(File file,int color)throws IOException
+    {
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(192,192,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);paint.setColor(color);
+            new android.graphics.Canvas(bitmap).drawRoundRect(0,0,192,192,42,42,paint);
+            try(OutputStream out=new FileOutputStream(file)){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("默认图层编码失败");}
+        }finally{bitmap.recycle();}
     }
     public static final class BatchImportResult {
         public int imported,skipped,failed;

@@ -13,9 +13,9 @@ final class CompleteThemeStore
 {
     static final class Project
     {
-        final String id,name,iconId,description;
-        Project(String id,String name,String iconId,String description)
-        {this.id=id;this.name=name;this.iconId=iconId;this.description=description;}
+        final String id,name,iconId,description,author,version;
+        Project(String id,String name,String iconId,String description,String author,String version)
+        {this.id=id;this.name=name;this.iconId=iconId;this.description=description;this.author=author;this.version=version;}
     }
     private final Context context;
     private final SharedPreferences prefs;
@@ -31,7 +31,7 @@ final class CompleteThemeStore
             if(!key.startsWith("name_"))continue;
             String id=key.substring(5);
             if(!id.matches("[a-f0-9-]{36}"))continue;
-            projects.add(new Project(id,prefs.getString(key,""),prefs.getString("icons_"+id,""),prefs.getString("description_"+id,"")));
+            projects.add(new Project(id,prefs.getString(key,""),prefs.getString("icons_"+id,""),prefs.getString("description_"+id,""),prefs.getString("author_"+id,""),prefs.getString("version_"+id,"1.0.0")));
         }
         projects.sort(Comparator.comparing(a->a.name,String.CASE_INSENSITIVE_ORDER));
         return projects;
@@ -41,15 +41,19 @@ final class CompleteThemeStore
     private void validate(String name)throws IOException{if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("主题名称无效");}
     Project create(String name,String iconId,String description)throws IOException
     {
-        validate(name);String id=UUID.randomUUID().toString();
-        if(!prefs.edit().putString("name_"+id,name.trim()).putString("icons_"+id,iconId).putString("description_"+id,description).putString("active",id).commit())throw new IOException("保存主题失败");
-        return new Project(id,name.trim(),iconId,description);
+        return create(name,iconId,description,"","1.0.0");
+    }
+    Project create(String name,String iconId,String description,String author,String version)throws IOException
+    {
+        validate(name);validateMetadata(description,author,version);String id=UUID.randomUUID().toString();
+        if(!prefs.edit().putString("name_"+id,name.trim()).putString("icons_"+id,iconId).putString("description_"+id,description).putString("author_"+id,author).putString("version_"+id,version).putString("active",id).commit())throw new IOException("保存主题失败");
+        return new Project(id,name.trim(),iconId,description,author,version);
     }
     void rename(Project project,String name)throws IOException{validate(name);if(!prefs.edit().putString("name_"+project.id,name.trim()).commit())throw new IOException("保存失败");}
-    void duplicate(Project project,String name)throws IOException{create(name,project.iconId,project.description);}
+    void duplicate(Project project,String name)throws IOException{create(name,project.iconId,project.description,project.author,project.version);}
     void remove(Project project)throws IOException
     {
-        SharedPreferences.Editor editor=prefs.edit().remove("name_"+project.id).remove("icons_"+project.id).remove("description_"+project.id);
+        SharedPreferences.Editor editor=prefs.edit().remove("name_"+project.id).remove("icons_"+project.id).remove("description_"+project.id).remove("author_"+project.id).remove("version_"+project.id);
         if(project.id.equals(prefs.getString("active","")))editor.remove("active");
         if(!editor.commit())throw new IOException("删除主题失败");
     }
@@ -59,15 +63,19 @@ final class CompleteThemeStore
         for(Project project:list())if(iconId.equals(project.iconId))editor.putString("icons_"+project.id,"");
         if(!editor.commit())throw new IOException("解除关联失败");
     }
-    void configure(Project project,String iconId,String description)throws IOException
+    private void validateMetadata(String description,String author,String version)throws IOException
     {
-        if(description.length()>1000)throw new IOException("描述超过1000字符");
-        if(!prefs.edit().putString("icons_"+project.id,iconId).putString("description_"+project.id,description).commit())throw new IOException("保存设置失败");
+        if(description.length()>1000||author.length()>100||version.length()>40||version.trim().isEmpty())throw new IOException("主题元数据无效");
+    }
+    void configure(Project project,String iconId,String description,String author,String version)throws IOException
+    {
+        validateMetadata(description,author,version);
+        if(!prefs.edit().putString("icons_"+project.id,iconId).putString("description_"+project.id,description).putString("author_"+project.id,author).putString("version_"+project.id,version).commit())throw new IOException("保存设置失败");
     }
     void backup(Project project,Uri uri)throws Exception
     {
         JSONObject json=new JSONObject();json.put("kind","iconomorph-theme-project");json.put("format",2);json.put("name",project.name);
-        json.put("description",project.description);
+        json.put("description",project.description);json.put("author",project.author);json.put("version",project.version);
         ThemeStore.Theme linked=null;for(ThemeStore.Theme icon:new ThemeStore(context).list())if(icon.id.equals(project.iconId))linked=icon;
         json.put("iconId",project.iconId);json.put("hasIcons",linked!=null);
         try(OutputStream raw=context.getContentResolver().openOutputStream(uri,"wt")){
@@ -96,7 +104,7 @@ final class CompleteThemeStore
                 while((n=zip.read(buffer))!=-1){if(bytes.size()+n>65536)throw new IOException("备份超限");bytes.write(buffer,0,n);}
                 json=new JSONObject(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
                 if(!"iconomorph-theme-project".equals(json.optString("kind"))||(json.optInt("format")!=1&&json.optInt("format")!=2))throw new IOException("不支持的项目格式");
-                validate(json.getString("name"));if(json.optString("description","").length()>1000)throw new IOException("描述超限");
+                validate(json.getString("name"));validateMetadata(json.optString("description",""),json.optString("author",""),json.optString("version","1.0.0"));
                 if(json.optBoolean("hasIcons",false)){
                     ZipEntry nested=zip.getNextEntry();if(nested==null||nested.isDirectory()||!nested.getName().equals("icons.zip"))throw new IOException("缺少图标资源");
                     File tmp=File.createTempFile("project-icons-",".zip",context.getCacheDir());
@@ -108,10 +116,10 @@ final class CompleteThemeStore
                 }else if(zip.getNextEntry()!=null)throw new IOException("不支持的项目备份条目");
             }
         }
-        if(restored!=null){try{return create(json.getString("name"),restored.id,json.optString("description",""));}catch(Exception e){new ThemeStore(context).remove(restored);throw e;}}
+        if(restored!=null){try{return create(json.getString("name"),restored.id,json.optString("description",""),json.optString("author",""),json.optString("version","1.0.0"));}catch(Exception e){new ThemeStore(context).remove(restored);throw e;}}
         String description=json.optString("description","");if(description.length()>1000)throw new IOException("描述超限");
         String iconId=json.optString("iconId","");
         boolean exists=false;for(ThemeStore.Theme icon:new ThemeStore(context).list())if(icon.id.equals(iconId))exists=true;
-        return create(json.getString("name"),exists?iconId:"",description);
+        return create(json.getString("name"),exists?iconId:"",description,json.optString("author",""),json.optString("version","1.0.0"));
     }
 }

@@ -55,7 +55,7 @@ public class PackManager {
         synchronized(LOCK){
             ThemeStore.Theme theme=themes.active();
             if(theme==null)throw new IOException("请先选择图标");
-            if(!needsBuild(theme)&&PackVerifier.verify(getGeneratedApk()))return getGeneratedApk();
+            if(new IconPreferences(context).reuse()&&!needsBuild(theme)&&PackVerifier.verify(getGeneratedApk()))return getGeneratedApk();
             return build(listener);
         }
     }

@@ -45,7 +45,7 @@ public class MainActivity extends AppCompatActivity {
     private final BroadcastReceiver appChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){if(!busy&&!picking)refresh();}
     };
-    private final ActivityResultLauncher<String[]> importPicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)askThemeName(uri);});
+    private final ActivityResultLauncher<String[]> importPicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)inspectIconImport(uri);});
     private final ActivityResultLauncher<Uri> folderPicker=registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),uri->{picking=false;refresh();if(uri!=null)confirmFolderImport(uri);});
     private final ActivityResultLauncher<String> backupPicker=registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"),uri->{picking=false;refresh();if(uri!=null){CompleteThemeStore.Project project=projects.active();if(project!=null)runTask(()->{projects.backup(project,uri);return "主题备份完成";},false);}});
     private final ActivityResultLauncher<String[]> restorePicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)runTask(()->{CompleteThemeStore.Project project=projects.restore(uri);return "已恢复为新主题："+project.name;},false);});
@@ -120,7 +120,7 @@ public class MainActivity extends AppCompatActivity {
         editorCatalog=new CatalogView(this,true);panel.addView(editorCatalog);
         iconSummary=text("",14);
         section("导入图标");
-        importButton=button("导入图标 ZIP",()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        importButton=button("导入图标 ZIP / MTZ",()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         button("创建空白图标",this::createBlankIcon);
         folderButton=button("从文件夹导入",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         section("图标安装");
@@ -152,6 +152,7 @@ public class MainActivity extends AppCompatActivity {
         panel=themeSettings;section("当前主题设置");projectSettingsSummary=text("",14);
         projectSettingsButton=button("主题描述与关联图标",this::configureProject);
         panel=iconSettings;section("当前图标设置");packSummary=text("",14);
+        button("图标构建与预览偏好",this::configureIconPreferences);
         button("编辑合成参数",()->workspace.select(3));
         button("管理应用映射与素材",()->workspace.select(4));
         clearButton=button("清理生成数据",()->new AlertDialog.Builder(this).setTitle("清理生成数据").setMessage("删除生成的 APK 和缓存，保留图标素材、主题、配置、签名密钥及已安装图标包。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->runTask(()->"已释放："+format(packs.clearCache()),false)).show());
@@ -190,7 +191,41 @@ public class MainActivity extends AppCompatActivity {
     private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setPadding(0,dp(8),0,dp(8));panel.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;}
     private void section(String title){TextView heading=text(title,18);heading.setTypeface(null,android.graphics.Typeface.BOLD);heading.setPadding(0,dp(18),0,dp(6));}
     private Button button(String s,Runnable r){com.google.android.material.button.MaterialButton b=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);b.setText(s);b.setAllCaps(false);b.setCornerRadius(dp(16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);panel.addView(b,lp);b.setOnClickListener(v->r.run());return b;}
-    private void askThemeName(Uri uri){EditText input=new EditText(this);input.setSingleLine(true);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});input.setHint("例如：我的图标主题");AlertDialog dialog=new AlertDialog.Builder(this).setTitle("主题名称").setView(input).setNegativeButton("取消",null).setPositiveButton("导入",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=input.getText().toString().trim();if(name.isEmpty()){input.setError("请输入名称");return;}dialog.dismiss();runTask(()->{ThemeArchive archive=new ThemeArchive(this);ThemeStore.Theme theme=archive.isIconArchive(uri)?archive.restore(uri):themes.importZip(uri,name);return "已导入并启用："+theme.name+"，PNG 数量："+new ThemeResources(theme).getCount();},false);}));dialog.show();}
+    private void inspectIconImport(Uri uri)
+    {
+        final IconImportInspector.Result[] result={null};
+        runTask(()->{result[0]=IconImportInspector.inspect(this,uri);return "导入预检查完成";},false,()->showImportReview(result[0]));
+    }
+    private void showImportReview(IconImportInspector.Result result)
+    {
+        if(result==null)return;
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView summary=new TextView(this);summary.setText(result.summary()+"\n预检查仅验证归档结构；PNG 解码在正式导入时验证。");content.addView(summary);
+        EditText name=new EditText(this);name.setSingleLine(true);name.setText(result.name);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});content.addView(name);
+        CheckBox defaults=new CheckBox(this);defaults.setText("缺失底板 / 蒙版时使用默认图层");defaults.setVisibility(!result.portable&&(!result.pattern()||!result.mask())?View.VISIBLE:View.GONE);content.addView(defaults);
+        boolean[] accepted={false};
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("导入预检查").setView(content).setNegativeButton("取消",null).setPositiveButton("导入",null).create();
+        dialog.setOnDismissListener(d->{if(!accepted[0])result.close();});
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=name.getText().toString().trim();
+            if(value.isEmpty()){name.setError("请输入名称");return;}
+            if(!result.portable&&(!result.pattern()||!result.mask())&&!defaults.isChecked()){name.setError("请补齐图层或允许使用默认图层");return;}
+            Runnable proceed=()->{
+                boolean useDefaults=defaults.isChecked();accepted[0]=true;dialog.dismiss();
+                runTask(()->{
+                    try(java.io.InputStream input=new java.io.FileInputStream(result.archive)){
+                        ThemeStore.Theme icon;
+                        if(result.portable){icon=new ThemeArchive(this).readArchive(input);themes.rename(icon,value);}
+                        else icon=themes.importZip(input,value,useDefaults);
+                        return "已导入："+value+" · "+new ThemeResources(icon).getCount()+" PNG";
+                    }finally{result.close();}
+                },false);
+            };
+            boolean duplicate=false;for(ThemeStore.Theme icon:themes.list())if(icon.name.equalsIgnoreCase(value))duplicate=true;
+            if(duplicate)new AlertDialog.Builder(this).setMessage("存在同名图标资源。另存为独立副本，不覆盖原资源？").setNegativeButton("返回",null).setPositiveButton("另存为",(x,y)->proceed.run()).show();
+            else proceed.run();
+        }));dialog.show();
+    }
     private void editProject(boolean copy,boolean create)
     {
         CompleteThemeStore.Project project=projects.active();
@@ -214,6 +249,20 @@ public class MainActivity extends AppCompatActivity {
     {
         iconSettingsSelected=icons;themeSettings.setVisibility(icons?View.GONE:View.VISIBLE);iconSettings.setVisibility(icons?View.VISIBLE:View.GONE);
     }
+    private void configureIconPreferences()
+    {
+        if(busy||picking)return;
+        IconPreferences prefs=new IconPreferences(this);
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(20),dp(8),dp(20),dp(8));
+        CheckBox reuse=new CheckBox(this);reuse.setText("复用已验证的最新 APK");reuse.setChecked(prefs.reuse());content.addView(reuse);
+        CheckBox partial=new CheckBox(this);partial.setText("部分图标失败时允许直接安装");partial.setChecked(prefs.allowPartial());content.addView(partial);
+        TextView label=new TextView(this);label.setText("默认预览应用包名");content.addView(label);
+        EditText pkg=new EditText(this);pkg.setSingleLine(true);pkg.setText(prefs.previewPackage());content.addView(pkg);
+        new AlertDialog.Builder(this).setTitle("图标构建与预览偏好").setView(content).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+            String value=pkg.getText().toString().trim();if(value.isEmpty())value="com.android.contacts";
+            prefs.setPreviewPackage(value);prefs.setReuse(reuse.isChecked());prefs.setAllowPartial(partial.isChecked());closeComposition();refresh();
+        }).show();
+    }
     private void configureProject()
     {
         CompleteThemeStore.Project project=projects.active();if(project==null||busy||picking)return;
@@ -222,10 +271,13 @@ public class MainActivity extends AppCompatActivity {
         for(int i=0;i<icons.size();i++){choices[i+1]=icons.get(i).name;if(icons.get(i).id.equals(project.iconId))selected=i+1;}
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(20),dp(8),dp(20),dp(8));
         EditText description=new EditText(this);description.setHint("主题描述");description.setText(project.description);description.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1000)});content.addView(description);
+        EditText author=new EditText(this);author.setHint("作者");author.setSingleLine(true);author.setText(project.author);author.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});content.addView(author);
+        EditText version=new EditText(this);version.setHint("主题版本");version.setSingleLine(true);version.setText(project.version);version.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});content.addView(version);
         Spinner spinner=new Spinner(this);spinner.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,choices));spinner.setSelection(selected);content.addView(spinner);
         new AlertDialog.Builder(this).setTitle("主题设置").setView(content).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
             int index=spinner.getSelectedItemPosition();String id=index<=0?"":icons.get(index-1).id;
-            runTask(()->{projects.configure(project,id,description.getText().toString());return "主题设置已保存";},false);
+            String desc=description.getText().toString(),authorValue=author.getText().toString(),versionValue=version.getText().toString();
+            runTask(()->{projects.configure(project,id,desc,authorValue,versionValue);return "主题设置已保存";},false);
         }).show();
     }
     private void showIconAudit()
@@ -311,7 +363,7 @@ public class MainActivity extends AppCompatActivity {
     {
         if(!resumed||!pendingInstall||isFinishing()||isDestroyed())return;
         pendingInstall=false;
-        if(packs.getFailedCount()==0){install();return;}
+        if(packs.getFailedCount()==0||new IconPreferences(this).allowPartial()){install();return;}
         new AlertDialog.Builder(this).setTitle("部分图标未生成")
                 .setMessage("未生成的图标将保留原生表现（取决于启动器）。是否安装当前图标包？")
                 .setNegativeButton("取消",null).setPositiveButton("安装",(d,w)->install()).show();
@@ -406,7 +458,7 @@ public class MainActivity extends AppCompatActivity {
         CompleteThemeStore.Project project=projects.active();
         String linked="未关联";
         if(project!=null&&!project.iconId.isEmpty())for(ThemeStore.Theme icon:themes.list())if(icon.id.equals(project.iconId))linked=icon.name;
-        projectSettingsSummary.setText(project==null?"尚未创建主题":project.name+"\n关联图标："+linked+"\n"+project.description);
+        projectSettingsSummary.setText(project==null?"尚未创建主题":project.name+" · "+project.version+"\n作者："+project.author+"\n关联图标："+linked+"\n"+project.description);
         if(active==null)compositionSummary.setText("请先导入图标");
         else{
             IconConfig config=new IconConfig(this,active);CompositionSettings s=config.getComposition();
