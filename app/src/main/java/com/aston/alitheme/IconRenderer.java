@@ -71,7 +71,7 @@ public class IconRenderer
         iconRect = new RectF(offset, offset,
                 offset + iconSize, offset + iconSize);
 
-        // 1. 绘制原版阿狸底板
+        // 1. 绘制用户主题底板
         canvas.drawBitmap(pattern, null, fullRect, paint);
 
         // 2. 缩放并绘制原生应用图标

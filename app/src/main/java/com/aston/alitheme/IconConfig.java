@@ -16,7 +16,9 @@ public class IconConfig {
     private String key(AppScanner.AppEntry a,String s){return a.getComponent()+"_"+s;}
     public int getMode(AppScanner.AppEntry a){return prefs.getInt(key(a,"mode"),AUTO);}
     public String getThemeIcon(AppScanner.AppEntry a){return prefs.getString(key(a,"icon"),null);}
-    public float getScale(AppScanner.AppEntry a){return prefs.getFloat(key(a,"scale"),0.5f);}
+    public float getScale(AppScanner.AppEntry a){return prefs.getFloat(key(a,"scale"),getDefaultScale());}
+    public float getDefaultScale(){return prefs.getFloat("default_scale",0.5f);}
+    public void setDefaultScale(float scale){if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IllegalArgumentException("Invalid scale");prefs.edit().putFloat("default_scale",scale).apply();}
     public void save(AppScanner.AppEntry a,int mode,String icon,float scale){
         if(mode<AUTO||mode>CUSTOM||!Float.isFinite(scale)||scale<0.1f||scale>2f) throw new IllegalArgumentException("Invalid icon config");
         prefs.edit().putInt(key(a,"mode"),mode).putString(key(a,"icon"),icon).putFloat(key(a,"scale"),scale).apply();

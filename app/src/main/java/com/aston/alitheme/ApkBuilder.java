@@ -66,7 +66,7 @@ public class ApkBuilder
 
             id = arsc.addEntry(drawableType, name, path);
 
-            if (iconRes == 0)
+            if (iconRes == 0 || name.equals(pack.coverName))
             {
                 iconRes = id;
             }
@@ -239,7 +239,7 @@ public class ApkBuilder
 
         for (String name : pack.drawables.keySet())
         {
-            if (name.equals(pack.backgroundName))
+            if (name.equals(pack.backgroundName) || name.equals(pack.coverName))
             {
                 continue;
             }

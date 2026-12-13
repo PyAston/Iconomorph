@@ -18,6 +18,8 @@ public class IconPackData
     public final Map<String, String> mappings;
 
     public String backgroundName;
+    public String coverName;
+    public final java.util.Set<String> scannedComponents = new java.util.HashSet<>();
     public float scale;
 
     public IconPackData(String packageName, String displayName,

@@ -19,8 +19,17 @@ public class IconPackBuilder {
         IconPackData pack=new IconPackData(packageName,theme.name,versionCode,versionName);
         int index=1;
         try{
+            Bitmap pattern=new ThemeResources(theme).getPattern();
+            if(pattern==null)throw new IllegalStateException("缺少主题底板");
+            try{
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                if(!pattern.compress(Bitmap.CompressFormat.PNG,100,bytes))throw new IllegalStateException("封面编码失败");
+                pack.coverName="pack_cover";pack.addDrawable(pack.coverName,bytes.toByteArray());
+            }finally{pattern.recycle();}
             for(AppScanner.AppEntry app:new AppScanner(context).scan()){
-                if(packageName.equals(app.packageName)||config.getMode(app)==IconConfig.ORIGINAL)continue;
+                if(packageName.equals(app.packageName))continue;
+                pack.scannedComponents.add(app.getComponent());
+                if(config.getMode(app)==IconConfig.ORIGINAL)continue;
                 Bitmap bitmap=null,normalized=null;
                 try{
                     bitmap=generator.generate(app);
@@ -49,7 +58,7 @@ public class IconPackBuilder {
     private String xml(IconPackData pack,boolean mapping)throws IOException{
         StringWriter writer=new StringWriter();XmlSerializer xml=Xml.newSerializer();xml.setOutput(writer);xml.startDocument("UTF-8",true);xml.startTag(null,"resources");
         if(mapping)for(Map.Entry<String,String> e:pack.mappings.entrySet()){xml.startTag(null,"item");xml.attribute(null,"component",e.getKey());xml.attribute(null,"drawable",e.getValue());xml.endTag(null,"item");}
-        else for(String name:pack.drawables.keySet()){xml.startTag(null,"item");xml.attribute(null,"drawable",name);xml.endTag(null,"item");}
+        else for(String name:pack.drawables.keySet()){if(name.equals(pack.coverName))continue;xml.startTag(null,"item");xml.attribute(null,"drawable",name);xml.endTag(null,"item");}
         xml.endTag(null,"resources");xml.endDocument();return writer.toString();
     }
     public void export(IconPackData pack,File outputDir)throws IOException{
