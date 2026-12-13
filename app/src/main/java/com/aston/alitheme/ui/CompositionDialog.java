@@ -34,7 +34,10 @@ final class CompositionDialog
     private CheckBox pattern,mask,border;
     private final java.util.concurrent.ThreadPoolExecutor renderExecutor=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>());
     private java.util.concurrent.Future<?> pendingRender;
-    private int renderGeneration;
+    private volatile int renderGeneration;
+    private PreviewResult displayed;
+    private Bitmap coverBitmap;
+    private ImageView coverImage;
     private boolean ready;
     private Bitmap original,rendered;
     private ImageView sourceImage;
@@ -71,7 +74,7 @@ final class CompositionDialog
         previewPanel.setBackground(panelBackground());
         ImageView cover=new ImageView(activity);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         ThemeResources resources=new ThemeResources(theme);
-        cover.setImageBitmap(resources.getThumbnail(resources.coverName(),256));
+        coverImage=cover;coverBitmap=resources.getThumbnail(resources.coverName(),256);cover.setImageBitmap(coverBitmap);
         TextView coverLabel=new TextView(activity);coverLabel.setText("图标包封面 · "+resources.coverName());coverLabel.setGravity(Gravity.CENTER);
         previewPanel.addView(cover,new LinearLayout.LayoutParams(dp(88),dp(88)));
         previewPanel.addView(coverLabel);
@@ -205,6 +208,9 @@ final class CompositionDialog
         if(layout!=null){layout.removeCallbacks(renderTask);layout.removeCallbacks(historyTask);}
         if(sourceImage!=null)sourceImage.setImageDrawable(null);
         if(image!=null)image.setImageDrawable(null);
+        if(sampleRow!=null)sampleRow.removeAllViews();
+        if(coverImage!=null)coverImage.setImageDrawable(null);
+        displayed=null;coverBitmap=null;coverImage=null;
         rendered=null;
         original=null;
         renderGeneration++;
@@ -350,6 +356,7 @@ final class CompositionDialog
         final java.util.List<AppScanner.AppEntry> selected=compareMany
                 ?new java.util.ArrayList<>(samples.subList(0,Math.min(4,samples.size()))):java.util.Collections.emptyList();
         pendingRender=renderExecutor.submit(()->{
+            if(generation!=renderGeneration)return;
             PreviewResult result=new PreviewResult();
             IconRenderer worker=null;
             try{
@@ -362,6 +369,7 @@ final class CompositionDialog
                     result.output=raw==null?null:worker.render(raw);
                 }finally{if(raw!=null&&raw!=fallback)raw.recycle();}
                 for(AppScanner.AppEntry sample:selected){
+                    if(generation!=renderGeneration||Thread.currentThread().isInterrupted())break;
                     Bitmap source=extractor.extract(sample,settings.size,settings.adaptiveMode);
                     if(source==null)continue;
                     try{result.samples.add(worker.render(source));result.labels.add(sample.name);}finally{source.recycle();}
@@ -374,6 +382,7 @@ final class CompositionDialog
             activity.runOnUiThread(()->{
                 if(closed||activity.isDestroyed()||generation!=renderGeneration){result.discard();return;}
                 sourceImage.setImageBitmap(result.source);image.setImageBitmap(result.output);rendered=result.output;
+                displayed=result;
                 sampleRow.removeAllViews();
                 for(int i=0;i<result.samples.size();i++){
                     ImageView tile=new ImageView(activity);tile.setImageBitmap(result.samples.get(i));tile.setContentDescription(result.labels.get(i));

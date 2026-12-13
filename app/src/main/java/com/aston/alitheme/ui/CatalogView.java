@@ -38,7 +38,9 @@ final class CatalogView extends LinearLayout
     private final EditText search;
     private final boolean compact;
     private static final java.util.concurrent.ThreadPoolExecutor THUMBNAILS=new java.util.concurrent.ThreadPoolExecutor(2,2,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(128),new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
-    private int generation;
+    private volatile int generation;
+    private final Set<String> failed=new HashSet<>();
+    private final Runnable retryVisible=this::retryThumbnails;
     private final Set<String> loading=new HashSet<>();
     private final Map<String,List<java.lang.ref.WeakReference<ImageView>>> targets=new HashMap<>();
     private final TextView empty;
@@ -95,7 +97,19 @@ final class CatalogView extends LinearLayout
     }
     void submit(List<Item> next)
     {
+        Set<String> keys=new HashSet<>();for(Item item:next)keys.add(thumbnailKey(item));
+        failed.retainAll(keys);
         items.clear();items.addAll(next);filter();
+    }
+    private void retryThumbnails(){if(isAttachedToWindow())adapter.notifyDataSetChanged();}
+    @Override protected void onDetachedFromWindow()
+    {
+        generation++;loading.clear();targets.clear();removeCallbacks(retryVisible);
+        super.onDetachedFromWindow();
+    }
+    @Override protected void onAttachedToWindow()
+    {
+        super.onAttachedToWindow();if(adapter!=null)adapter.notifyDataSetChanged();
     }
 
     private void filter()
@@ -180,12 +194,14 @@ final class CatalogView extends LinearLayout
     private void requestThumbnail(Item item,ImageView image)
     {
         String key=thumbnailKey(item);int version=generation;
+        if(failed.contains(key))return;
         List<java.lang.ref.WeakReference<ImageView>> list=targets.computeIfAbsent(key,k->new ArrayList<>());
         list.removeIf(ref->ref.get()==null||ref.get()==image);
         list.add(new java.lang.ref.WeakReference<>(image));
         if(!loading.add(key))return;
         try{
             THUMBNAILS.execute(()->{
+                if(version!=generation)return;
                 Bitmap result=null;
                 try{result=item.resources.getThumbnail(item.image,96);}catch(RuntimeException ignored){}
                 Bitmap bitmap=result;
@@ -194,14 +210,14 @@ final class CatalogView extends LinearLayout
                     if(version!=generation){if(bitmap!=null)bitmap.recycle();return;}if(!isAttachedToWindow()){loading.remove(key);targets.remove(key);if(bitmap!=null)bitmap.recycle();return;}
                     loading.remove(key);
                     List<java.lang.ref.WeakReference<ImageView>> waiting=targets.remove(key);
-                    if(bitmap==null)return;
+                    if(bitmap==null){failed.add(key);return;}
                     cache.put(key,bitmap);
                     if(waiting!=null)for(java.lang.ref.WeakReference<ImageView> ref:waiting){
                         ImageView target=ref.get();if(target!=null&&key.equals(target.getTag()))target.setImageBitmap(bitmap);
                     }
                 });
             });
-        }catch(java.util.concurrent.RejectedExecutionException e){loading.remove(key);targets.remove(key);}
+        }catch(java.util.concurrent.RejectedExecutionException e){loading.remove(key);targets.remove(key);removeCallbacks(retryVisible);postDelayed(retryVisible,250);}
     }
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}

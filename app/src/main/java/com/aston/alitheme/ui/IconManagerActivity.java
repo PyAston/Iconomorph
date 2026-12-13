@@ -48,7 +48,9 @@ public class IconManagerActivity extends AppCompatActivity {
     private final Set<String> loadingPreviews=new HashSet<>();
     private final Set<String> failedPreviews=new HashSet<>();
     private final Map<String,java.util.List<java.lang.ref.WeakReference<ImageView>>> previewTargets=new HashMap<>();
-    private int previewGeneration;
+    private volatile int previewGeneration;
+    private final Runnable retryVisible=this::retryPreviews;
+    private void retryPreviews(){if(!isDestroyed()&&!isFinishing()&&adapter!=null)adapter.notifyDataSetChanged();}
     private final String[] modes={"自动匹配","手动指定素材","强制合成","保留原生（不加入映射）","自定义 PNG"};
     private final ActivityResultLauncher<String[]> picker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{AppScanner.AppEntry app=pending;pending=null;if(uri==null||app==null)return;importCustomAsync(app,uri);});
     @Override protected void onCreate(Bundle state){super.onCreate(state);ThemeStore.Theme selected=new ThemeStore(this).active();if(selected==null){finish();return;}selectedTheme=selected;theme=new ThemeResources(selected);config=new IconConfig(this,selected);generator=new IconGenerator(this,selected);
@@ -217,6 +219,7 @@ public class IconManagerActivity extends AppCompatActivity {
         if (!loadingPreviews.add(key)) return;
         int generation=previewGeneration;
         try{previewExecutor.execute(()->{
+            if(generation!=previewGeneration)return;
             Bitmap result=null;
             IconGenerator worker=null;
             try
@@ -264,9 +267,9 @@ public class IconManagerActivity extends AppCompatActivity {
                     }
                 }
             });
-        });}catch(java.util.concurrent.RejectedExecutionException e){loadingPreviews.remove(key);previewTargets.remove(key);}
+        });}catch(java.util.concurrent.RejectedExecutionException e){loadingPreviews.remove(key);previewTargets.remove(key);if(appGrid!=null){appGrid.removeCallbacks(retryVisible);appGrid.postDelayed(retryVisible,250);}}
     }
-    private void changed(){previewExecutor.getQueue().clear();previewGeneration++;loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();previews.evictAll();applyFilter();}
+    private void changed(){if(appGrid!=null)appGrid.removeCallbacks(retryVisible);previewExecutor.getQueue().clear();previewGeneration++;loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();previews.evictAll();applyFilter();}
     private void error(Exception e){Toast.makeText(this,"操作失败："+e.getMessage(),Toast.LENGTH_LONG).show();}
     private void toggleSelection(AppScanner.AppEntry app){String key=app.getComponent();if(!selectedApps.add(key))selectedApps.remove(key);applyFilter();}
     private void batchEdit(){
@@ -313,7 +316,8 @@ public class IconManagerActivity extends AppCompatActivity {
             CompositionSettings g=config.getComposition();
             return new CompositionSettings(g.size,geometryBars[0].getProgress()-50,geometryBars[1].getProgress()-50,geometryBars[2].getProgress()-180,geometryBars[3].getProgress(),g.pattern,g.mask,g.border,g.adaptiveMode);
         };
-        Runnable preview=()->{if(dismissed[0])return;for(int i=0;i<4;i++){geometryBars[i].setEnabled(!geometryInherit.isChecked());geometryLabels[i].setText(names[i]+"："+(geometryBars[i].getProgress()+lower[i]));}int m=mode.getSelectedItemPosition();float value=(scale.getProgress()+10)/100f;scaleLabel.setText("合成缩放："+Math.round(value*100)+"%");choose.setEnabled(m==IconConfig.THEME);scale.setEnabled(overrideScale[0]&&(m==IconConfig.AUTO||m==IconConfig.GENERATED));Bitmap next=null;try{next=generator.preview(app,m,chosen[0],value,currentGeometry.get());}catch(Exception ignored){}finalIcon.setImageBitmap(next);rendered[0]=next;};
+        Runnable renderPreview=()->{if(dismissed[0]||isDestroyed()||isFinishing())return;int m=mode.getSelectedItemPosition();float value=(scale.getProgress()+10)/100f;Bitmap next=null;try{next=generator.preview(app,m,chosen[0],value,currentGeometry.get());}catch(Exception ignored){}finalIcon.setImageBitmap(next);rendered[0]=next;};
+        Runnable preview=()->{if(dismissed[0])return;for(int i=0;i<4;i++){geometryBars[i].setEnabled(!geometryInherit.isChecked());geometryLabels[i].setText(names[i]+"："+(geometryBars[i].getProgress()+lower[i]));}int m=mode.getSelectedItemPosition();float value=(scale.getProgress()+10)/100f;scaleLabel.setText("合成缩放："+Math.round(value*100)+"%");choose.setEnabled(m==IconConfig.THEME);scale.setEnabled(overrideScale[0]&&(m==IconConfig.AUTO||m==IconConfig.GENERATED));finalIcon.removeCallbacks(renderPreview);finalIcon.postDelayed(renderPreview,90);};
         geometryInherit.setOnCheckedChangeListener((v,checked)->preview.run());
         for(SeekBar bar:geometryBars)bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean user){preview.run();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         inherit.setOnCheckedChangeListener((v,checked)->{overrideScale[0]=!checked;if(checked)scale.setProgress(Math.round(config.getDefaultScale()*100)-10);preview.run();});
@@ -326,11 +330,11 @@ public class IconManagerActivity extends AppCompatActivity {
         Button custom=button("导入自定义 PNG（立即保存）");content.addView(custom);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(app.name).setView(scroll).setNegativeButton("取消",null).setNeutralButton("恢复默认",(d,w)->{config.reset(app);changed();}).setPositiveButton("保存",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{int m=mode.getSelectedItemPosition();if(m==IconConfig.THEME&&!theme.contains(chosen[0])){Toast.makeText(this,"请选择主题素材",Toast.LENGTH_SHORT).show();return;}if(m==IconConfig.CUSTOM&&(config.customFile(app)==null||!config.customFile(app).isFile())){Toast.makeText(this,"请先导入 PNG",Toast.LENGTH_SHORT).show();return;}config.save(app,m,chosen[0],(scale.getProgress()+10)/100f,overrideScale[0]);config.saveGeometry(app,currentGeometry.get(),!geometryInherit.isChecked());changed();dialog.dismiss();}));
-        custom.setOnClickListener(v->{pending=app;dialog.dismiss();try{picker.launch(new String[]{"image/png"});}catch(Exception e){pending=null;error(e);}});dialog.setOnDismissListener(d->{dismissed[0]=true;orig.setImageDrawable(null);finalIcon.setImageDrawable(null);rendered[0]=null;});dialog.show();preview.run();
+        custom.setOnClickListener(v->{pending=app;dialog.dismiss();try{picker.launch(new String[]{"image/png"});}catch(Exception e){pending=null;error(e);}});dialog.setOnDismissListener(d->{dismissed[0]=true;finalIcon.removeCallbacks(renderPreview);orig.setImageDrawable(null);finalIcon.setImageDrawable(null);rendered[0]=null;});dialog.show();preview.run();
     }
     private interface Selection{void select(String name);}
     private void chooseMaterial(Selection callback){List<String> allNames=theme.getIconNames(),names=new ArrayList<>(allNames);LinearLayout content=column();content.setPadding(dp(12),dp(8),dp(12),dp(8));EditText query=new EditText(this);query.setSingleLine(true);query.setHint("搜索素材文件名");content.addView(query);ListView list=new ListView(this);content.addView(list,new LinearLayout.LayoutParams(-1,dp(380)));LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(8*1024*1024){@Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}};
         BaseAdapter a=new BaseAdapter(){public int getCount(){return names.size();}public Object getItem(int p){return names.get(p);}public long getItemId(int p){return p;}public View getView(int p,View old,ViewGroup parent){String name=names.get(p);LinearLayout row=new LinearLayout(IconManagerActivity.this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);ImageView icon=new ImageView(IconManagerActivity.this);row.addView(icon,new LinearLayout.LayoutParams(dp(52),dp(52)));Bitmap b=cache.get(name);if(b==null){b=theme.getThumbnail(name,128);if(b!=null)cache.put(name,b);}icon.setImageBitmap(b);TextView text=label(name,13);text.setPadding(dp(8),0,0,0);row.addView(text,new LinearLayout.LayoutParams(0,-2,1));return row;}};list.setAdapter(a);AlertDialog dlg=new AlertDialog.Builder(this).setTitle("选择原版素材").setView(content).setNegativeButton("取消",null).create();list.setOnItemClickListener((p,v,pos,id)->{callback.select(names.get(pos));dlg.dismiss();});query.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int after){}public void onTextChanged(CharSequence s,int st,int before,int c){names.clear();String q=s.toString().toLowerCase(Locale.ROOT);for(String n:allNames)if(n.toLowerCase(Locale.ROOT).contains(q))names.add(n);a.notifyDataSetChanged();}public void afterTextChanged(Editable e){}});dlg.setOnDismissListener(d->cache.evictAll());dlg.show();}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(pending!=null)state.putString("pending",pending.getComponent());state.putBoolean("list_mode",listMode);state.putStringArrayList("selected_apps",new ArrayList<>(selectedApps));if(search!=null)state.putString("query",search.getText().toString());if(filter!=null)state.putInt("filter",filter.getSelectedItemPosition());}
-    @Override protected void onDestroy(){previewGeneration++;previewExecutor.shutdownNow();importExecutor.shutdown();loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();if(generator!=null)generator.release();previews.evictAll();originals.evictAll();super.onDestroy();}
+    @Override protected void onDestroy(){if(appGrid!=null)appGrid.removeCallbacks(retryVisible);previewGeneration++;previewExecutor.shutdownNow();importExecutor.shutdown();loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();if(generator!=null)generator.release();previews.evictAll();originals.evictAll();super.onDestroy();}
 }
