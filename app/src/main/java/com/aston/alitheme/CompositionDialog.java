@@ -17,7 +17,10 @@ final class CompositionDialog
     private Spinner sizes,adaptive;
     private SeekBar scale,x,y,rotation,opacity;
     private CheckBox pattern,mask,border;
-    private IconRenderer renderer;
+    private final java.util.concurrent.ExecutorService renderExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> pendingRender;
+    private int renderGeneration;
+    private boolean ready;
     private Bitmap original,rendered;
     private ImageView sourceImage;
     private AppScanner.AppEntry previewApp;
@@ -103,7 +106,7 @@ final class CompositionDialog
         adaptiveAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         adaptive.setAdapter(adaptiveAdapter);content.addView(adaptive);adaptive.setSelection(current.adaptiveMode);
         TextView note=new TextView(activity);note.setText(R.string.adaptive_hint);content.addView(note);
-        renderer=new IconRenderer(new ThemeResources(theme));
+        ready=true;
         android.graphics.drawable.Drawable previewDrawable;
         try{previewDrawable=activity.getPackageManager().getApplicationIcon(new IconPreferences(activity).previewPackage());}
         catch(android.content.pm.PackageManager.NameNotFoundException e){previewDrawable=activity.getDrawable(R.drawable.iconomorph_launcher);}
@@ -168,7 +171,9 @@ final class CompositionDialog
         if(image!=null)image.setImageDrawable(null);
         rendered=null;
         original=null;
-        if(renderer!=null)renderer.release();
+        renderGeneration++;
+        if(pendingRender!=null)pendingRender.cancel(false);
+        renderExecutor.shutdown();
     }
 
     void show()
@@ -223,7 +228,9 @@ final class CompositionDialog
 
     private void preview()
     {
-        if(closed||updating||renderer==null||original==null)return;
+        if(closed||updating||!ready||original==null)return;
+        renderGeneration++;
+        if(pendingRender!=null)pendingRender.cancel(false);
         layout.removeCallbacks(renderTask);layout.postDelayed(renderTask,60);
         layout.removeCallbacks(historyTask);layout.postDelayed(historyTask,250);
     }
@@ -280,28 +287,61 @@ final class CompositionDialog
         }).setNegativeButton("关闭",null).show();
     }
 
+    private static final class PreviewResult
+    {
+        Bitmap source,output;
+        final java.util.List<Bitmap> samples=new java.util.ArrayList<>();
+        final java.util.List<String> labels=new java.util.ArrayList<>();
+        void discard()
+        {
+            if(source!=null)source.recycle();
+            if(output!=null)output.recycle();
+            for(Bitmap bitmap:samples)if(bitmap!=null)bitmap.recycle();
+        }
+    }
+
     private void renderNow()
     {
-        if(closed||renderer==null)return;
-        CompositionSettings settings=value();
-        renderer.setComposition(settings);renderer.setScale((scale.getProgress()+10)/100f);
-        IconExtractor extractor=new IconExtractor(activity);
-        Bitmap raw=previewApp==null?original:extractor.extract(previewApp,settings.size,settings.adaptiveMode);
-        try{
-            sourceImage.setImageBitmap(previewApp==null?original:extractor.extract(previewApp,settings.size));
-            rendered=raw==null?null:renderer.render(raw);image.setImageBitmap(rendered);
-        }finally{if(raw!=null&&raw!=original)raw.recycle();}
-        sampleRow.removeAllViews();
-        if(compareMany){
-            for(AppScanner.AppEntry app:samples.subList(0,Math.min(4,samples.size()))){
-                Bitmap source=extractor.extract(app,settings.size,settings.adaptiveMode);
-                if(source==null)continue;
-                Bitmap result;
-                try{result=renderer.render(source);}finally{source.recycle();}
-                ImageView tile=new ImageView(activity);tile.setImageBitmap(result);tile.setContentDescription(app.name);
-                sampleRow.addView(tile,new LinearLayout.LayoutParams(0,dp(64),1));
-            }
-        }
+        if(closed||!ready||renderExecutor.isShutdown())return;
+        final int generation=renderGeneration;
+        final CompositionSettings settings=value();
+        final float factor=(scale.getProgress()+10)/100f;
+        final AppScanner.AppEntry app=previewApp;
+        final Bitmap fallback=original;
+        final java.util.List<AppScanner.AppEntry> selected=compareMany
+                ?new java.util.ArrayList<>(samples.subList(0,Math.min(4,samples.size()))):java.util.Collections.emptyList();
+        pendingRender=renderExecutor.submit(()->{
+            PreviewResult result=new PreviewResult();
+            IconRenderer worker=null;
+            try{
+                worker=new IconRenderer(new ThemeResources(theme));
+                worker.setComposition(settings);worker.setScale(factor);
+                IconExtractor extractor=new IconExtractor(activity.getApplicationContext());
+                Bitmap raw=app==null?fallback:extractor.extract(app,settings.size,settings.adaptiveMode);
+                try{
+                    result.source=app==null?fallback.copy(Bitmap.Config.ARGB_8888,false):extractor.extract(app,settings.size);
+                    result.output=raw==null?null:worker.render(raw);
+                }finally{if(raw!=null&&raw!=fallback)raw.recycle();}
+                for(AppScanner.AppEntry sample:selected){
+                    Bitmap source=extractor.extract(sample,settings.size,settings.adaptiveMode);
+                    if(source==null)continue;
+                    try{result.samples.add(worker.render(source));result.labels.add(sample.name);}finally{source.recycle();}
+                }
+            }catch(RuntimeException e){
+                result.discard();
+                activity.runOnUiThread(()->{if(!closed&&generation==renderGeneration)Toast.makeText(activity,"预览失败："+e.getMessage(),Toast.LENGTH_SHORT).show();});
+                return;
+            }finally{if(worker!=null)worker.release();}
+            activity.runOnUiThread(()->{
+                if(closed||activity.isDestroyed()||generation!=renderGeneration){result.discard();return;}
+                sourceImage.setImageBitmap(result.source);image.setImageBitmap(result.output);rendered=result.output;
+                sampleRow.removeAllViews();
+                for(int i=0;i<result.samples.size();i++){
+                    ImageView tile=new ImageView(activity);tile.setImageBitmap(result.samples.get(i));tile.setContentDescription(result.labels.get(i));
+                    sampleRow.addView(tile,new LinearLayout.LayoutParams(0,dp(64),1));
+                }
+            });
+        });
     }
 
     private int dp(int n)

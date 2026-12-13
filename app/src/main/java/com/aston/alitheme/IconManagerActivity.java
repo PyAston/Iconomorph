@@ -31,7 +31,7 @@ public class IconManagerActivity extends AppCompatActivity {
     private final Set<String> selectedApps=new HashSet<>();
     private final java.util.concurrent.ExecutorService importExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
     private ThemeStore.Theme selectedTheme;
-    private final java.util.concurrent.ExecutorService previewExecutor=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ThreadPoolExecutor previewExecutor=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>(96));
     private final Set<String> loadingPreviews=new HashSet<>();
     private final Set<String> failedPreviews=new HashSet<>();
     private final Map<String,java.util.List<java.lang.ref.WeakReference<ImageView>>> previewTargets=new HashMap<>();
@@ -122,7 +122,7 @@ public class IconManagerActivity extends AppCompatActivity {
         targets.add(new java.lang.ref.WeakReference<>(image));
         if (!loadingPreviews.add(key)) return;
         int generation=previewGeneration;
-        previewExecutor.execute(()->{
+        try{previewExecutor.execute(()->{
             Bitmap result=null;
             IconGenerator worker=null;
             try
@@ -170,9 +170,9 @@ public class IconManagerActivity extends AppCompatActivity {
                     }
                 }
             });
-        });
+        });}catch(java.util.concurrent.RejectedExecutionException e){loadingPreviews.remove(key);previewTargets.remove(key);}
     }
-    private void changed(){previewGeneration++;loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();previews.evictAll();applyFilter();}
+    private void changed(){previewExecutor.getQueue().clear();previewGeneration++;loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();previews.evictAll();applyFilter();}
     private void error(Exception e){Toast.makeText(this,"操作失败："+e.getMessage(),Toast.LENGTH_LONG).show();}
     private void toggleSelection(AppScanner.AppEntry app){String key=app.getComponent();if(!selectedApps.add(key))selectedApps.remove(key);applyFilter();}
     private void batchEdit(){

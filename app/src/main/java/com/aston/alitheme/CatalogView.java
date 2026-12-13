@@ -35,6 +35,10 @@ final class CatalogView extends LinearLayout
     };
     private final EditText search;
     private final boolean compact;
+    private static final java.util.concurrent.ThreadPoolExecutor THUMBNAILS=new java.util.concurrent.ThreadPoolExecutor(2,2,30,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(128),new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+    private int generation;
+    private final Set<String> loading=new HashSet<>();
+    private final Map<String,List<java.lang.ref.WeakReference<ImageView>>> targets=new HashMap<>();
     private final TextView empty;
     private final FrameLayout gridFrame;
     private final GridView grid;
@@ -80,7 +84,7 @@ final class CatalogView extends LinearLayout
 
     void submit(List<Item> next)
     {
-        cache.evictAll();items.clear();items.addAll(next);filter();
+        generation++;loading.clear();targets.clear();cache.evictAll();items.clear();items.addAll(next);filter();
     }
 
     private void filter()
@@ -137,12 +141,12 @@ final class CatalogView extends LinearLayout
             card.addView(content,new FrameLayout.LayoutParams(-1,-1));
             holder=new Holder(image,title,subtitle);card.setTag(holder);
         }
-        Bitmap bitmap=cache.get(item.key);
-        if(bitmap==null&&item.resources!=null&&item.image!=null){
-            bitmap=item.resources.getThumbnail(item.image,96);
-            if(bitmap!=null)cache.put(item.key,bitmap);
-        }
-        if(bitmap==null)holder.image.setImageResource(R.drawable.iconomorph_launcher);else holder.image.setImageBitmap(bitmap);
+        String key=item.key;
+        Bitmap bitmap=cache.get(key);holder.image.setTag(key);
+        if(bitmap==null){
+            holder.image.setImageResource(R.drawable.iconomorph_launcher);
+            if(item.resources!=null&&item.image!=null)requestThumbnail(item,holder.image);
+        }else holder.image.setImageBitmap(bitmap);
         holder.title.setText(item.title);holder.subtitle.setText(item.subtitle);
         android.util.TypedValue value=new android.util.TypedValue();
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline,value,true);
@@ -153,6 +157,33 @@ final class CatalogView extends LinearLayout
         holder.subtitle.setTextColor(item.state==1?0xff39865b:item.state==3?0xffa66d16:item.state==4?0xff527ca6:value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);
         card.setContentDescription(item.title+"，"+item.subtitle);
         return card;
+    }
+
+    private void requestThumbnail(Item item,ImageView image)
+    {
+        String key=item.key;int version=generation;
+        List<java.lang.ref.WeakReference<ImageView>> list=targets.computeIfAbsent(key,k->new ArrayList<>());
+        list.removeIf(ref->ref.get()==null||ref.get()==image);
+        list.add(new java.lang.ref.WeakReference<>(image));
+        if(!loading.add(key))return;
+        try{
+            THUMBNAILS.execute(()->{
+                Bitmap result=null;
+                try{result=item.resources.getThumbnail(item.image,96);}catch(RuntimeException ignored){}
+                Bitmap bitmap=result;
+                android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+                handler.post(()->{
+                    if(version!=generation){if(bitmap!=null)bitmap.recycle();return;}
+                    loading.remove(key);
+                    List<java.lang.ref.WeakReference<ImageView>> waiting=targets.remove(key);
+                    if(bitmap==null)return;
+                    cache.put(key,bitmap);
+                    if(waiting!=null)for(java.lang.ref.WeakReference<ImageView> ref:waiting){
+                        ImageView target=ref.get();if(target!=null&&key.equals(target.getTag()))target.setImageBitmap(bitmap);
+                    }
+                });
+            });
+        }catch(java.util.concurrent.RejectedExecutionException e){loading.remove(key);targets.remove(key);}
     }
 
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}

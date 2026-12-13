@@ -129,7 +129,7 @@ final class RenderCache
     static String state(Context context,ThemeStore.Theme theme)throws IOException
     {
         MessageDigest d=digest();
-        add(d,"state-v1");add(d,theme.name);
+        add(d,"state-v2");add(d,theme.name);add(d,android.os.Build.FINGERPRINT);add(d,context.getResources().getConfiguration().toString());
         Map<String,?> prefs=new TreeMap<>(context.getSharedPreferences("icon_config_"+theme.id,0).getAll());
         for(Map.Entry<String,?> e:prefs.entrySet()){add(d,e.getKey());add(d,String.valueOf(e.getValue()));}
         for(File dir:new File[]{theme.icons(),theme.custom()}){
@@ -143,9 +143,11 @@ final class RenderCache
         apps.sort(Comparator.comparing(AppScanner.AppEntry::getComponent));
         for(AppScanner.AppEntry app:apps){
             if(PackManager.isManagedPackage(app.packageName))continue;
-            add(d,app.getComponent()+":"+app.iconResId);
-            try{PackageInfo info=context.getPackageManager().getPackageInfo(app.packageName,0);add(d,info.lastUpdateTime+":"+info.versionCode);}
-            catch(PackageManager.NameNotFoundException e){add(d,"missing");}
+            add(d,app.getComponent()+":"+app.resourcePackageName+":"+app.iconResId);
+            for(String pkg:new LinkedHashSet<>(Arrays.asList(app.packageName,app.resourcePackageName))){
+                try{PackageInfo info=context.getPackageManager().getPackageInfo(pkg,0);add(d,pkg+":"+info.lastUpdateTime+":"+info.versionCode);}
+                catch(PackageManager.NameNotFoundException e){add(d,pkg+":missing");}
+            }
         }
         return hex(d.digest());
     }

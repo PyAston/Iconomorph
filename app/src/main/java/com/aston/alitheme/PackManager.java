@@ -66,7 +66,9 @@ public class PackManager {
         SharedPreferences buildPrefs=context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE);
         String state=buildState(theme);
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create pack directory");
-        long next=Math.max(getInstalledVersionCode(),getGeneratedVersionCode())+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
+        long installedVersion=0;
+        try{PackageInfo info=pm.getPackageInfo(packageFor(theme),0);installedVersion=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;}catch(PackageManager.NameNotFoundException ignored){}
+        long next=Math.max(installedVersion,buildPrefs.getInt("version_code",0))+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
         File unsigned=new File(directory,"IconomorphPack-unsigned.apk"),tmp=new File(directory,"IconomorphPack.tmp.apk");
         try{
             report(listener,"扫描及生成图标…");IconPackData pack=new IconPackBuilder(context).build(theme,packageFor(theme),(int)next,"1.0");
