@@ -93,6 +93,89 @@ public final class ThemeStore {
             return new Theme(id,name.trim(),dest);
         } finally { deleteTree(staging); }
     }
+    public Theme importFolder(Uri uri,String name) throws IOException {
+        if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("请输入有效主题名称");
+        if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建主题目录");
+        String id=UUID.randomUUID().toString();
+        File staging=new File(root,"tmp-"+id),icons=new File(staging,"icons");
+        if(!icons.mkdirs())throw new IOException("无法创建导入目录");
+        try {
+            android.provider.DocumentsContract.getTreeDocumentId(uri);
+            String documentId=android.provider.DocumentsContract.getTreeDocumentId(uri);
+            long[] limits={0,0};
+            Set<String> names=new HashSet<>();
+            copyFolder(uri,documentId,icons,names,limits,0);
+            if(!names.contains("icon_pattern.png")||!names.contains("icon_mask.png"))throw new IOException("缺少 icon_pattern.png 或 icon_mask.png");
+            File dest=new File(root,id);
+            if(!staging.renameTo(dest))throw new IOException("主题保存失败");
+            prefs.edit().putString("name_"+id,name.trim()).putString("active",id).apply();
+            return new Theme(id,name.trim(),dest);
+        } finally {deleteTree(staging);}
+    }
+
+    private void copyFolder(Uri tree,String parent,File icons,Set<String> names,long[] limits,int depth)throws IOException {
+        if(depth>16)throw new IOException("文件夹层级过深");
+        Uri children=android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree,parent);
+        String[] columns={"document_id","_display_name","mime_type"};
+        try(android.database.Cursor cursor=context.getContentResolver().query(children,columns,null,null,null)){
+            if(cursor==null)throw new IOException("无法读取文件夹");
+            while(cursor.moveToNext()){
+                if(++limits[0]>6000)throw new IOException("文件条目过多");
+                String id=cursor.getString(0),name=cursor.getString(1),mime=cursor.getString(2);
+                if(name==null||name.startsWith(".")||name.equals("__MACOSX"))continue;
+                if("vnd.android.document/directory".equals(mime)){copyFolder(tree,id,icons,names,limits,depth+1);continue;}
+                if(!name.toLowerCase(Locale.ROOT).endsWith(".png"))continue;
+                if(!name.matches("[A-Za-z0-9_.#$-]+[.][pP][nN][gG]")||name.length()>200)throw new IOException("不支持的文件名："+name);
+                if(!names.add(name.toLowerCase(Locale.ROOT))||names.size()>3000)throw new IOException("重复素材或数量超限："+name);
+                Uri source=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id);
+                try(InputStream in=context.getContentResolver().openInputStream(source);OutputStream out=new FileOutputStream(new File(icons,name))){
+                    if(in==null)throw new IOException("无法读取素材");
+                    byte[] buffer=new byte[8192];int n;long size=0;
+                    while((n=in.read(buffer))!=-1){
+                        size+=n;limits[1]+=n;
+                        if(size>MAX_FILE||limits[1]>MAX_TOTAL)throw new IOException("素材大小超限");
+                        out.write(buffer,0,n);
+                    }
+                }
+                checkImage(new File(icons,name));
+            }
+        }
+    }
+
+    public void rename(Theme theme,String name)throws IOException {
+        if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("请输入有效主题名称");
+        prefs.edit().putString("name_"+theme.id,name.trim()).apply();
+    }
+
+    public Theme duplicate(Theme theme,String name)throws IOException {
+        if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("请输入有效主题名称");
+        String id=UUID.randomUUID().toString();
+        File staging=new File(root,"tmp-"+id),dest=new File(root,id);
+        try{
+            copyLocal(theme.directory,staging);
+            if(!staging.renameTo(dest))throw new IOException("复制主题失败");
+            SharedPreferences.Editor editor=context.getSharedPreferences("icon_config_"+id,Context.MODE_PRIVATE).edit();
+            for(Map.Entry<String,?> entry:context.getSharedPreferences("icon_config_"+theme.id,Context.MODE_PRIVATE).getAll().entrySet()){
+                Object value=entry.getValue();String key=entry.getKey();
+                if(value instanceof String)editor.putString(key,(String)value);
+                else if(value instanceof Integer)editor.putInt(key,(Integer)value);
+                else if(value instanceof Float)editor.putFloat(key,(Float)value);
+                else if(value instanceof Boolean)editor.putBoolean(key,(Boolean)value);
+                else if(value instanceof Long)editor.putLong(key,(Long)value);
+            }
+            if(!editor.commit())throw new IOException("复制配置失败");
+            prefs.edit().putString("name_"+id,name.trim()).putString("active",id).apply();
+            return new Theme(id,name.trim(),dest);
+        }finally{deleteTree(staging);}
+    }
+    private void copyLocal(File source,File dest)throws IOException {
+        if(java.nio.file.Files.isSymbolicLink(source.toPath()))throw new IOException("不支持符号链接");
+        if(source.isDirectory()){
+            if(!dest.mkdirs())throw new IOException("无法创建目录");
+            File[] children=source.listFiles();if(children==null)throw new IOException("无法读取目录");
+            for(File child:children)copyLocal(child,new File(dest,child.getName()));
+        }else java.nio.file.Files.copy(source.toPath(),dest.toPath());
+    }
     static void checkImage(File file) throws IOException {
         BitmapFactory.Options opts=new BitmapFactory.Options(); opts.inJustDecodeBounds=true;
         BitmapFactory.decodeFile(file.getAbsolutePath(),opts);

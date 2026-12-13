@@ -26,12 +26,13 @@ public class MainActivity extends AppCompatActivity {
     private TextView status,log;
     private LinearLayout panel;
     private ProgressBar progress;
-    private Button importButton,selectButton,deleteButton,iconsButton,scaleButton,buildButton,installButton,exportButton,clearButton,uninstallButton,parkButton,refreshButton;
+    private Button folderButton,renameButton,copyButton,importButton,selectButton,deleteButton,iconsButton,scaleButton,buildButton,installButton,exportButton,clearButton,uninstallButton,parkButton,refreshButton;
     private boolean busy,picking,monitorRegistered,resumed,pendingInstall;
     private final BroadcastReceiver appChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){if(!busy&&!picking)refresh();}
     };
-    private final ActivityResultLauncher<String[]> importPicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)askThemeName(uri);});
+    private final ActivityResultLauncher<String[]> importPicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)askThemeName(uri,false);});
+    private final ActivityResultLauncher<Uri> folderPicker=registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),uri->{picking=false;refresh();if(uri!=null)askThemeName(uri,true);});
     private final ActivityResultLauncher<Intent> exportPicker=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{picking=false;refresh();if(result.getResultCode()==RESULT_OK&&result.getData()!=null&&result.getData().getData()!=null){Uri uri=result.getData().getData();runTask(()->{long bytes=exporter.export(packs.getGeneratedApk(),uri);return "已导出："+format(bytes);},false);}});
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);themes=new ThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
@@ -39,6 +40,9 @@ public class MainActivity extends AppCompatActivity {
         ViewCompat.setOnApplyWindowInsetsListener(scroll,(v,insets)->{androidx.core.graphics.Insets b=insets.getInsets(WindowInsetsCompat.Type.systemBars());v.setPadding(b.left,b.top,b.right,b.bottom);return insets;});
         TextView title=text("Iconomorph",30);title.setTypeface(null,android.graphics.Typeface.BOLD);text("用户主题与图标包管理器",16);status=text("",16);status.setTextIsSelectable(true);
         importButton=button("导入主题 ZIP",()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        folderButton=button("从文件夹创建主题",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        renameButton=button("重命名当前主题",()->editThemeName(false));
+        copyButton=button("复制当前主题",()->editThemeName(true));
         selectButton=button("切换已导入主题",this::selectTheme);
         deleteButton=button("删除当前主题",this::deleteTheme);
         iconsButton=button("应用图标管理",()->startActivity(new Intent(this,IconManagerActivity.class)));
@@ -48,7 +52,7 @@ public class MainActivity extends AppCompatActivity {
         parkButton=button("打开主题公园",()->{try{if(!installer.openThemePark())append("未找到主题公园");}catch(Exception e){append(e.getMessage());}});
         exportButton=button("导出图标包 APK",this::export);
         clearButton=button("清理生成数据",()->new AlertDialog.Builder(this).setTitle("清理生成数据").setMessage("删除生成的 APK、预览测试文件及缓存。保留导入主题、自定义图片、签名密钥及已安装图标包。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->runTask(()->"已释放："+format(packs.clearCache()),false)).show());
-        uninstallButton=button("卸载图标包",()->{try{installer.uninstall(PackManager.PACKAGE_NAME);}catch(Exception e){append(e.getMessage());}});
+        uninstallButton=button("卸载图标包",()->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}});
         refreshButton=button("刷新状态",this::refresh);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);panel.addView(progress);text("运行日志",18);log=text("",14);log.setTextIsSelectable(true);refresh();
     }
@@ -62,7 +66,18 @@ public class MainActivity extends AppCompatActivity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setPadding(0,dp(8),0,dp(8));panel.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;}
     private Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);panel.addView(b,new LinearLayout.LayoutParams(-1,-2));b.setOnClickListener(v->r.run());return b;}
-    private void askThemeName(Uri uri){EditText input=new EditText(this);input.setSingleLine(true);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});input.setHint("例如：我的图标主题");AlertDialog dialog=new AlertDialog.Builder(this).setTitle("主题名称").setView(input).setNegativeButton("取消",null).setPositiveButton("导入",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=input.getText().toString().trim();if(name.isEmpty()){input.setError("请输入名称");return;}dialog.dismiss();runTask(()->{ThemeStore.Theme theme=themes.importZip(uri,name);return "已导入并启用："+theme.name+"，PNG 数量："+new ThemeResources(theme).getCount();},false);}));dialog.show();}
+    private void askThemeName(Uri uri,boolean folder){EditText input=new EditText(this);input.setSingleLine(true);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});input.setHint("例如：我的图标主题");AlertDialog dialog=new AlertDialog.Builder(this).setTitle("主题名称").setView(input).setNegativeButton("取消",null).setPositiveButton("导入",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String name=input.getText().toString().trim();if(name.isEmpty()){input.setError("请输入名称");return;}dialog.dismiss();runTask(()->{ThemeStore.Theme theme=folder?themes.importFolder(uri,name):themes.importZip(uri,name);return "已导入并启用："+theme.name+"，PNG 数量："+new ThemeResources(theme).getCount();},false);}));dialog.show();}
+    private void editThemeName(boolean copy){
+        ThemeStore.Theme theme=themes.active();if(theme==null)return;
+        EditText input=new EditText(this);input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+        input.setText(theme.name+(copy?" 副本":""));
+        new AlertDialog.Builder(this).setTitle(copy?"复制主题":"重命名主题").setView(input)
+            .setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+                String name=input.getText().toString().trim();
+                runTask(()->{if(copy)themes.duplicate(theme,name);else themes.rename(theme,name);return copy?"主题已复制":"主题已重命名";},false);
+            }).show();
+    }
     private void selectTheme(){List<ThemeStore.Theme> list=themes.list();if(list.isEmpty())return;String[] names=new String[list.size()];for(int i=0;i<names.length;i++)names[i]=list.get(i).name;new AlertDialog.Builder(this).setTitle("选择主题").setItems(names,(d,w)->{themes.select(list.get(w));append("当前主题："+list.get(w).name+"；请重新生成图标包");refresh();}).show();}
     private void deleteTheme(){ThemeStore.Theme theme=themes.active();if(theme==null)return;new AlertDialog.Builder(this).setTitle("删除主题").setMessage("将删除「"+theme.name+"」及其自定义 PNG，不会卸载已安装的图标包。此操作不可撤销。").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->runTask(()->{themes.remove(theme);return "主题已删除";},false)).show();}
     private void install(){try{if(!packs.hasGeneratedApk()){append("请先生成图标包");return;}if(installer.install(packs.getGeneratedApk()))append("已启动系统安装器");else append("授权后请点击安装 / 更新已生成 APK");}catch(Exception e){append("安装失败："+e.getMessage());}}
@@ -81,7 +96,7 @@ public class MainActivity extends AppCompatActivity {
     private void postLog(String s){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())append(s);});}
     private void append(String s){if(log!=null){log.append(String.valueOf(s)+"\n");if(log.length()>16000)log.setText(log.getText().subSequence(log.length()-12000,log.length()));}}
     private String format(long bytes){return bytes>=1048576?String.format(Locale.ROOT,"%.2f MB",bytes/1048576.0):bytes>=1024?String.format(Locale.ROOT,"%.2f KB",bytes/1024.0):bytes+" B";}
-    private void refresh(){if(status==null||progress==null)return;ThemeStore.Theme active=themes.active();boolean enabled=!busy&&!picking;boolean generated=packs.hasGeneratedApk();PackageInfo installed=packs.getInstalledInfo();String installedLabel=installed==null?"未安装":String.valueOf(installed.applicationInfo==null?PackManager.PACKAGE_NAME:installed.applicationInfo.loadLabel(getPackageManager()))+" / "+packs.getInstalledVersionCode();status.setText("当前素材："+(active==null?"未导入":active.name+"（"+new ThemeResources(active).getCount()+" PNG）")+"\n已安装图标包："+installedLabel+"\n本地生成："+(generated?packs.getGeneratedThemeName()+" / "+packs.getMappingCount()+" 个映射 / "+packs.getFailedCount()+" 个失败 / "+format(packs.getGeneratedApkSize()):"无")+"\n应用变更："+(busy?"处理中…":packs.getAppChangeStatus())+"\n生成数据占用："+(busy?"处理中…":format(packs.getCacheSize())));importButton.setEnabled(enabled);selectButton.setEnabled(enabled&&!themes.list().isEmpty());deleteButton.setEnabled(enabled&&active!=null);iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);buildButton.setEnabled(enabled&&active!=null);installButton.setEnabled(enabled&&generated);exportButton.setEnabled(enabled&&generated);clearButton.setEnabled(enabled);uninstallButton.setEnabled(enabled&&installed!=null);parkButton.setEnabled(enabled);refreshButton.setEnabled(enabled);progress.setVisibility(busy?View.VISIBLE:View.GONE);}
+    private void refresh(){if(status==null||progress==null)return;ThemeStore.Theme active=themes.active();boolean enabled=!busy&&!picking;boolean generated=packs.hasGeneratedApk();PackageInfo installed=packs.getInstalledInfo();String installedLabel=installed==null?"未安装":String.valueOf(installed.applicationInfo==null?PackManager.PACKAGE_NAME:installed.applicationInfo.loadLabel(getPackageManager()))+" / "+packs.getInstalledVersionCode();status.setText("当前素材："+(active==null?"未导入":active.name+"（"+new ThemeResources(active).getCount()+" PNG）")+"\n已安装图标包："+installedLabel+"\n本地生成："+(generated?packs.getGeneratedThemeName()+" / "+packs.getMappingCount()+" 个映射 / "+packs.getFailedCount()+" 个失败 / "+format(packs.getGeneratedApkSize()):"无")+"\n应用变更："+(busy?"处理中…":packs.getAppChangeStatus())+"\n生成数据占用："+(busy?"处理中…":format(packs.getCacheSize())));importButton.setEnabled(enabled);folderButton.setEnabled(enabled);renameButton.setEnabled(enabled&&active!=null);copyButton.setEnabled(enabled&&active!=null);selectButton.setEnabled(enabled&&!themes.list().isEmpty());deleteButton.setEnabled(enabled&&active!=null);iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);buildButton.setEnabled(enabled&&active!=null);installButton.setEnabled(enabled&&generated);exportButton.setEnabled(enabled&&generated);clearButton.setEnabled(enabled);uninstallButton.setEnabled(enabled&&installed!=null);parkButton.setEnabled(enabled);refreshButton.setEnabled(enabled);progress.setVisibility(busy?View.VISIBLE:View.GONE);}
     @Override protected void onStart(){
         super.onStart();
         IntentFilter filter=new IntentFilter();

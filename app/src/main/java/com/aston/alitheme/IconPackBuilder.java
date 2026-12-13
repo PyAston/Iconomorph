@@ -50,7 +50,7 @@ public final class IconPackBuilder
             for (AppScanner.AppEntry app : new AppScanner(context).scan())
             {
                 String component = app.getComponent();
-                if (packageName.equals(app.packageName) || !pack.scannedComponents.add(component))
+                if (PackManager.isManagedPackage(app.packageName) || !pack.scannedComponents.add(component))
                 {
                     continue;
                 }

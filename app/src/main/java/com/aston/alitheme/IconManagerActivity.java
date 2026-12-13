@@ -43,7 +43,7 @@ public class IconManagerActivity extends AppCompatActivity {
         Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索名称 / 包名 / Activity");root.addView(search);filter=new Spinner(this);setOptions(filter,new String[]{"全部应用","原版专属","自动 / 强制合成","手动配置","保留原生"});root.addView(filter);count=label("",14);root.addView(count);
         ListView list=new ListView(this);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-        all.addAll(new AppScanner(this).scan());all.removeIf(a->PackManager.PACKAGE_NAME.equals(a.packageName));
+        all.addAll(new AppScanner(this).scan());all.removeIf(a->PackManager.isManagedPackage(a.packageName));
         if(state!=null){String key=state.getString("pending");for(AppScanner.AppEntry a:all)if(a.getComponent().equals(key))pending=a;}
         adapter=new BaseAdapter(){public int getCount(){return visible.size();}public Object getItem(int p){return visible.get(p);}public long getItemId(int p){return p;}public View getView(int p,View convert,ViewGroup parent){AppScanner.AppEntry a=visible.get(p);return row(a);}};list.setAdapter(adapter);list.setOnItemClickListener((parent,v,p,id)->edit(visible.get(p)));
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){applyFilter();}public void afterTextChanged(Editable e){}});

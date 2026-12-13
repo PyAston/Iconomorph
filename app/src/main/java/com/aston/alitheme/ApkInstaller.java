@@ -75,7 +75,7 @@ public class ApkInstaller
     {
         Intent intent;
 
-        if (!PackManager.PACKAGE_NAME.equals(packageName))
+        if (!PackManager.isManagedPackage(packageName))
         {
             throw new IllegalArgumentException("Invalid pack package");
         }
