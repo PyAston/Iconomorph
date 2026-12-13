@@ -142,6 +142,7 @@ public final class RenderCache
             Arrays.sort(files,Comparator.comparing(File::getName));
             for(File file:files)if(file.isFile()&&file.getName().toLowerCase(Locale.ROOT).endsWith(".png")){
                 add(d,dir.getName()+"/"+file.getName());add(d,file.length()+":"+file.lastModified());
+                MessageDigest content=digest();try(InputStream in=new FileInputStream(file)){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)content.update(buffer,0,n);}add(d,hex(content.digest()));
             }
         }
         List<AppScanner.AppEntry> apps=new AppScanner(context).scan();

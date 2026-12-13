@@ -45,12 +45,69 @@ public final class ThemeStore {
         return null;
     }
     public void select(Theme theme) { prefs.edit().putString("active",theme.id).apply(); }
+    /** Prefer the selected resource when older versions have created duplicate names. */
+    private Theme findByName(String name)
+    {
+        Theme active=active();
+        if(active!=null&&active.name.equalsIgnoreCase(name.trim()))return active;
+        List<Theme> candidates=list();
+        candidates.sort(Comparator.comparing(t->t.id));
+        for(Theme theme:candidates)if(theme.name.equalsIgnoreCase(name.trim()))return theme;
+        return null;
+    }
+
+    private static boolean sameFile(File a,File b)throws IOException
+    {
+        if(!a.isFile()||!b.isFile()||a.length()!=b.length())return false;
+        try(InputStream left=new BufferedInputStream(new FileInputStream(a));InputStream right=new BufferedInputStream(new FileInputStream(b))){
+            byte[] x=new byte[8192],y=new byte[8192];
+            int n;
+            while((n=left.read(x))!=-1){
+                int offset=0;
+                while(offset<n){int read=right.read(y,offset,n-offset);if(read<0)return false;offset+=read;}
+                for(int i=0;i<n;i++)if(x[i]!=y[i])return false;
+            }
+            return right.read()==-1;
+        }
+    }
+
+    /** Replace only the validated source PNG directory; custom images and configuration stay in place. */
+    private Theme synchronizeIcons(Theme existing,File incoming)throws IOException
+    {
+        File current=existing.icons(),previous=new File(existing.directory,"icons-before-sync");
+        if(previous.exists())throw new IOException("存在未完成的素材同步，请保留数据并检查目录");
+        File[] oldFiles=current.listFiles(),newFiles=incoming.listFiles();
+        if(oldFiles==null||newFiles==null)throw new IOException("无法读取素材目录");
+        Map<String,File> old=new HashMap<>();
+        for(File file:oldFiles)if(file.isFile())old.put(file.getName().toLowerCase(Locale.ROOT),file);
+        boolean changed=oldFiles.length!=newFiles.length;
+        for(File file:newFiles){
+            File prior=old.get(file.getName().toLowerCase(Locale.ROOT));
+            if(prior!=null&&sameFile(prior,file)){
+                file.setLastModified(prior.lastModified());
+                if(!prior.getName().equals(file.getName()))changed=true;
+            }else changed=true;
+        }
+        if(!changed)return existing;
+        if(!current.renameTo(previous))throw new IOException("无法暂存原素材");
+        if(!incoming.renameTo(current)){
+            if(!previous.renameTo(current))throw new IOException("同步失败，原素材保留于 icons-before-sync");
+            throw new IOException("素材同步失败，已恢复原目录");
+        }
+        // The new source is committed. Keep the existing UUID, custom directory, and pack version.
+        // Invalidate the APK baseline even when modified files have identical size/timestamps.
+        context.getSharedPreferences("pack_"+existing.id,0).edit().remove("input_state").apply();
+        try{deleteTree(previous);}catch(IOException e){android.util.Log.w("Iconomorph","Old source cleanup failed",e);}
+        return existing;
+    }
+
     public Theme importZip(Uri uri,String name)throws IOException {
         try(InputStream input=context.getContentResolver().openInputStream(uri)){if(input==null)throw new IOException("无法读取 ZIP");return importZip(input,name,false);}
     }
     public Theme importZip(InputStream input,String name,boolean defaults)throws IOException {
         if (name == null || name.trim().isEmpty() || name.trim().length()>100) throw new IOException("请输入主题名称");
         if (!root.isDirectory() && !root.mkdirs()) throw new IOException("无法创建主题目录");
+        Theme existing=findByName(name);
         String id = UUID.randomUUID().toString();
         File staging = new File(root,"tmp-"+id), icons = new File(staging,"icons"), dest = new File(root,id);
         boolean published=false;
@@ -67,22 +124,22 @@ public final class ThemeStore {
                         String path=entry.getName().replace('\\','/');
                         String base=path.substring(path.lastIndexOf('/')+1);
                         boolean png=!entry.isDirectory() && base.toLowerCase(Locale.ROOT).endsWith(".png") && !path.startsWith("__MACOSX/") && !base.startsWith(".");
-                        File dest=null;
+                        File target=null;
                         if (png) {
                             if (!base.matches("[A-Za-z0-9_.#\\-$]+\\.[pP][nN][gG]") || base.length()>200) throw new IOException("不支持的素材文件名："+base);
                             if (!names.add(base.toLowerCase(Locale.ROOT))) throw new IOException("重复素材："+base+"。请只压缩一层图标目录");
-                            dest=new File(icons,base);
+                            target=new File(icons,base);
                         }
                         long size=0; int n;
-                        try (OutputStream out = dest==null ? null : new FileOutputStream(dest)) {
+                        try (OutputStream out = target==null ? null : new FileOutputStream(target)) {
                             while ((n=zip.read(buffer))!=-1) {
                                 size+=n; total+=n;
                                 if (size>MAX_FILE || total>MAX_TOTAL) throw new IOException("ZIP 解压大小超限");
                                 if (out!=null) out.write(buffer,0,n);
                             }
                         }
-                        if (dest!=null) {
-                            checkImage(dest); count++;
+                        if (target!=null) {
+                            checkImage(target); count++;
                             if (count>3000) throw new IOException("PNG 数量超限");
                         }
                         zip.closeEntry();
@@ -96,6 +153,7 @@ public final class ThemeStore {
                 if(!names.contains("icon_pattern.png"))writeDefaultLayer(new File(icons,"icon_pattern.png"),0xffdce3ed);
                 if(!names.contains("icon_mask.png"))writeDefaultLayer(new File(icons,"icon_mask.png"),0xffffffff);
             }
+            if(existing!=null){Theme updated=synchronizeIcons(existing,icons);select(updated);return updated;}
             if (!staging.renameTo(dest)) throw new IOException("主题保存失败");
             publish(id,name.trim());published=true;
             return new Theme(id,name.trim(),dest);
@@ -119,7 +177,7 @@ public final class ThemeStore {
         }finally{bitmap.recycle();}
     }
     public static final class BatchImportResult {
-        public int imported,skipped,failed;
+        public int imported,updated,failed;
     }
 
     private static final class FolderEntry {
@@ -157,20 +215,19 @@ public final class ThemeStore {
         if(folders.isEmpty())throw new IOException("所选目录没有 PNG 或直接子文件夹");
         if(hasDirectPng&&!(folders.size()==1&&folders.get(0).id.equals(parent))&&log!=null)log.accept("父目录中的散落 PNG 已忽略，仅导入直接子文件夹");
         folders.sort(Comparator.comparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
-        Set<String> existing=new HashSet<>();
-        for(Theme theme:list())existing.add(theme.name.toLowerCase(Locale.ROOT));
+        Set<String> processed=new HashSet<>();
         Theme first=null;
         BatchImportResult result=new BatchImportResult();
         for(FolderEntry folder:folders){
-            if(existing.contains(folder.name.toLowerCase(Locale.ROOT))){
-                result.skipped++;if(log!=null)log.accept("跳过同名主题："+folder.name);continue;
+            if(!processed.add(folder.name.trim().toLowerCase(Locale.ROOT))){
+                result.failed++;if(log!=null)log.accept("来源中有重复目录名称："+folder.name);continue;
             }
             try{
-                Theme imported=importFolderEntry(tree,folder);
+                Theme existing=findByName(folder.name);
+                Theme imported=importFolderEntry(tree,folder,existing);
                 if(first==null)first=imported;
-                existing.add(folder.name.toLowerCase(Locale.ROOT));
-                result.imported++;
-                if(log!=null)log.accept("导入成功："+folder.name);
+                if(existing==null)result.imported++;else result.updated++;
+                if(log!=null)log.accept((existing==null?"导入成功：":"同步成功：")+folder.name);
             }catch(IOException|RuntimeException e){
                 result.failed++;
                 if(log!=null)log.accept("导入失败："+folder.name+"；"+e.getMessage());
@@ -180,7 +237,7 @@ public final class ThemeStore {
         return result;
     }
 
-    private Theme importFolderEntry(Uri tree,FolderEntry folder)throws IOException {
+    private Theme importFolderEntry(Uri tree,FolderEntry folder,Theme existing)throws IOException {
         String name=folder.name;
         if(name.trim().isEmpty()||name.length()>100)throw new IOException("主题名称为空或超过100字符");
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建主题目录");
@@ -192,6 +249,7 @@ public final class ThemeStore {
             Set<String> names=new HashSet<>();
             copyDirectIcons(tree,folder.id,icons,names);
             if(!names.contains("icon_pattern.png")||!names.contains("icon_mask.png"))throw new IOException("缺少 icon_pattern.png 或 icon_mask.png");
+            if(existing!=null)return synchronizeIcons(existing,icons);
             if(!staging.renameTo(dest))throw new IOException("主题保存失败");
             if(!prefs.edit().putString("name_"+id,name).commit())throw new IOException("主题配置保存失败");
             success=true;

@@ -195,13 +195,10 @@ public class MainActivity extends AppCompatActivity {
     }
     private void confirmFolderImport(Uri uri)
     {
-        new AlertDialog.Builder(this).setTitle(R.string.import_folder)
-            .setMessage(R.string.batch_folder_help)
-            .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(R.string.import_folder,(d,w)->runTask(()->{
-                ThemeStore.BatchImportResult result=themes.importFolders(uri,this::postLog);
-                return getString(R.string.batch_folder_result,result.imported,result.skipped,result.failed);
-            },false)).show();
+        runTask(()->{
+            ThemeStore.BatchImportResult result=themes.importFolders(uri,this::postLog);
+            return "目录导入完成：新增 "+result.imported+" 套，同步 "+result.updated+" 套，失败 "+result.failed+" 套";
+        },false);
     }
     private void pickMaterials(ThemeStore.Theme theme,String target){
         if(busy||picking)return;
@@ -232,7 +229,7 @@ public class MainActivity extends AppCompatActivity {
     {
         if(result==null)return;
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(20),dp(8),dp(20),dp(8));
-        TextView summary=new TextView(this);summary.setText(result.summary()+"\n预检查仅验证归档结构；PNG 解码在正式导入时验证。");content.addView(summary);
+        TextView summary=new TextView(this);summary.setText(result.summary()+"\n"+(result.portable?"备份归档将恢复为独立资源。":"同名资源按所选文件同步，移除源文件中不存在的原始素材，保留自定义 PNG 和配置。")+"\n预检查仅验证归档结构；PNG 解码在正式导入时验证。");content.addView(summary);
         EditText name=new EditText(this);name.setSingleLine(true);name.setText(result.name);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});content.addView(name);
         CheckBox defaults=new CheckBox(this);defaults.setText("缺失底板 / 蒙版时使用默认图层");defaults.setVisibility(!result.portable&&(!result.pattern()||!result.mask())?View.VISIBLE:View.GONE);content.addView(defaults);
         boolean[] accepted={false};
@@ -253,9 +250,7 @@ public class MainActivity extends AppCompatActivity {
                     }finally{result.close();}
                 },false);
             };
-            boolean duplicate=false;for(ThemeStore.Theme icon:themes.list())if(icon.name.equalsIgnoreCase(value))duplicate=true;
-            if(duplicate)new AlertDialog.Builder(this).setMessage("存在同名图标资源。另存为独立副本，不覆盖原资源？").setNegativeButton("返回",null).setPositiveButton("另存为",(x,y)->proceed.run()).show();
-            else proceed.run();
+            proceed.run();
         }));dialog.show();
     }
     private void editProject(boolean copy,boolean create)
