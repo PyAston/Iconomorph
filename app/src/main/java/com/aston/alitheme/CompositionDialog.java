@@ -41,6 +41,13 @@ final class CompositionDialog
         image=new ImageView(activity);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(176),dp(176));
         params.gravity=Gravity.CENTER_HORIZONTAL;
+        ImageView cover=new ImageView(activity);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ThemeResources resources=new ThemeResources(theme);
+        cover.setImageBitmap(resources.getThumbnail(resources.coverName(),256));
+        TextView coverLabel=new TextView(activity);coverLabel.setText("图标包封面 · "+resources.coverName());coverLabel.setGravity(Gravity.CENTER);
+        previewPanel.addView(cover,new LinearLayout.LayoutParams(dp(88),dp(88)));
+        previewPanel.addView(coverLabel);
+        TextView sampleLabel=new TextView(activity);sampleLabel.setText("实时合成预览（原生图标）");previewPanel.addView(sampleLabel);
         previewPanel.addView(image,params);
         sizes=new Spinner(activity);
         String[] labels=new String[CompositionSettings.SIZES.length];

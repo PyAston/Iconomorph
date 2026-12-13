@@ -249,7 +249,7 @@ public final class ThemeStore {
             if(!editor.commit())throw new IOException("复制配置失败");
             prefs.edit().putString("name_"+id,name.trim()).putString("active",id).apply();
             return new Theme(id,name.trim(),dest);
-        }finally{deleteTree(staging);}
+        }finally{deleteTree(staging);if(!prefs.contains("name_"+id)){deleteTree(dest);context.deleteSharedPreferences("icon_config_"+id);}}
     }
     private void copyLocal(File source,File dest)throws IOException {
         if(java.nio.file.Files.isSymbolicLink(source.toPath()))throw new IOException("不支持符号链接");

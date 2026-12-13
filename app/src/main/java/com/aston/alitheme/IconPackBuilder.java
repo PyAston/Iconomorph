@@ -88,7 +88,7 @@ public final class IconPackBuilder
 
     private void addCover(IconPackData pack, ThemeStore.Theme theme)
     {
-        Bitmap pattern = new ThemeResources(theme).getPattern();
+        Bitmap pattern = new ThemeResources(theme).getCover();
         if (pattern == null)
         {
             throw new IllegalStateException("缺少主题底板");

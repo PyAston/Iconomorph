@@ -21,6 +21,7 @@ final class CatalogView extends LinearLayout
         final String image;
         final Runnable action;
         final int state;final boolean selected;
+        Runnable longAction;
         Item(String key,String title,String subtitle,ThemeResources resources,String image,Runnable action){
             this(key,title,subtitle,resources,image,action,0,false);
         }
@@ -69,6 +70,7 @@ final class CatalogView extends LinearLayout
         };
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p,v,pos,id)->visible.get(pos).action.run());
+        grid.setOnItemLongClickListener((p,v,pos,id)->{Runnable action=visible.get(pos).longAction;if(action==null)return false;action.run();return true;});
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int c,int f){}
             public void onTextChanged(CharSequence s,int a,int b,int c){filter();}
@@ -145,10 +147,10 @@ final class CatalogView extends LinearLayout
         android.util.TypedValue value=new android.util.TypedValue();
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline,value,true);
         int outline=value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data;
-        card.setStrokeColor(item.selected?0xff365a79:item.state==1?0xff39865b:outline);
+        card.setStrokeColor(item.selected?0xff365a79:item.state==1?0xff39865b:item.state==3?0xffc28a28:item.state==4?0xff527ca6:outline);
         card.setStrokeWidth(dp(item.selected?2:1));
         getContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant,value,true);
-        holder.subtitle.setTextColor(item.state==1?0xff39865b:value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);
+        holder.subtitle.setTextColor(item.state==1?0xff39865b:item.state==3?0xffa66d16:item.state==4?0xff527ca6:value.resourceId!=0?androidx.core.content.ContextCompat.getColor(getContext(),value.resourceId):value.data);
         card.setContentDescription(item.title+"，"+item.subtitle);
         return card;
     }

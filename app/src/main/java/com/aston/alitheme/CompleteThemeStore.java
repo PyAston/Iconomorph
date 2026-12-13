@@ -53,6 +53,12 @@ final class CompleteThemeStore
         if(project.id.equals(prefs.getString("active","")))editor.remove("active");
         if(!editor.commit())throw new IOException("删除主题失败");
     }
+    void unlinkIcon(String iconId)throws IOException
+    {
+        SharedPreferences.Editor editor=prefs.edit();
+        for(Project project:list())if(iconId.equals(project.iconId))editor.putString("icons_"+project.id,"");
+        if(!editor.commit())throw new IOException("解除关联失败");
+    }
     void configure(Project project,String iconId,String description)throws IOException
     {
         if(description.length()>1000)throw new IOException("描述超过1000字符");
@@ -60,20 +66,27 @@ final class CompleteThemeStore
     }
     void backup(Project project,Uri uri)throws Exception
     {
-        JSONObject json=new JSONObject();json.put("kind","iconomorph-theme-project");json.put("format",1);json.put("name",project.name);
+        JSONObject json=new JSONObject();json.put("kind","iconomorph-theme-project");json.put("format",2);json.put("name",project.name);
         json.put("description",project.description);
-        // Reference only; icon sets have their own portable ZIP export.
-        json.put("iconId",project.iconId);
+        ThemeStore.Theme linked=null;for(ThemeStore.Theme icon:new ThemeStore(context).list())if(icon.id.equals(project.iconId))linked=icon;
+        json.put("iconId",project.iconId);json.put("hasIcons",linked!=null);
         try(OutputStream raw=context.getContentResolver().openOutputStream(uri,"wt")){
             if(raw==null)throw new IOException("无法写入文件");
             try(ZipOutputStream zip=new ZipOutputStream(raw)){
                 zip.putNextEntry(new ZipEntry("theme-project.json"));zip.write(json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();
+                if(linked!=null){
+                    zip.putNextEntry(new ZipEntry("icons.zip"));
+                    OutputStream shield=new FilterOutputStream(zip){@Override public void close()throws IOException{flush();}};
+                    new ThemeArchive(context).writeArchive(linked,shield);
+                    zip.closeEntry();
+                }
             }
         }
     }
     Project restore(Uri uri)throws Exception
     {
         JSONObject json;
+        ThemeStore.Theme restored=null;
         try(InputStream raw=context.getContentResolver().openInputStream(uri)){
             if(raw==null)throw new IOException("无法读取文件");
             try(ZipInputStream zip=new ZipInputStream(raw)){
@@ -81,11 +94,21 @@ final class CompleteThemeStore
                 if(entry==null||entry.isDirectory()||!entry.getName().equals("theme-project.json"))throw new IOException("不是完整主题项目备份；图标 ZIP 请在图标管理导入");
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
                 while((n=zip.read(buffer))!=-1){if(bytes.size()+n>65536)throw new IOException("备份超限");bytes.write(buffer,0,n);}
-                if(zip.getNextEntry()!=null)throw new IOException("不支持的项目备份条目");
                 json=new JSONObject(new String(bytes.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+                if(!"iconomorph-theme-project".equals(json.optString("kind"))||(json.optInt("format")!=1&&json.optInt("format")!=2))throw new IOException("不支持的项目格式");
+                validate(json.getString("name"));if(json.optString("description","").length()>1000)throw new IOException("描述超限");
+                if(json.optBoolean("hasIcons",false)){
+                    ZipEntry nested=zip.getNextEntry();if(nested==null||nested.isDirectory()||!nested.getName().equals("icons.zip"))throw new IOException("缺少图标资源");
+                    File tmp=File.createTempFile("project-icons-",".zip",context.getCacheDir());
+                    try{
+                        long total=0;try(OutputStream out=new FileOutputStream(tmp)){while((n=zip.read(buffer))!=-1){total+=n;if(total>160L*1024*1024)throw new IOException("图标归档超限");out.write(buffer,0,n);}}
+                        if(zip.getNextEntry()!=null)throw new IOException("不支持的项目备份条目");
+                        try(InputStream in=new FileInputStream(tmp)){restored=new ThemeArchive(context).readArchive(in);}
+                    }finally{tmp.delete();}
+                }else if(zip.getNextEntry()!=null)throw new IOException("不支持的项目备份条目");
             }
         }
-        if(!"iconomorph-theme-project".equals(json.optString("kind"))||json.optInt("format")!=1)throw new IOException("不支持的项目格式");
+        if(restored!=null){try{return create(json.getString("name"),restored.id,json.optString("description",""));}catch(Exception e){new ThemeStore(context).remove(restored);throw e;}}
         String description=json.optString("description","");if(description.length()>1000)throw new IOException("描述超限");
         String iconId=json.optString("iconId","");
         boolean exists=false;for(ThemeStore.Theme icon:new ThemeStore(context).list())if(icon.id.equals(iconId))exists=true;

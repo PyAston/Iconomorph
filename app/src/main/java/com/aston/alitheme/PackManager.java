@@ -38,15 +38,33 @@ public class PackManager {
         added.removeAll(previous);removed.removeAll(now);
         ThemeStore.Theme active=new ThemeStore(context).active();
         if(active==null||!active.id.equals(prefs().getString("theme_id","")))return "主题已切换，请重新生成";
-        if(added.isEmpty()&&removed.isEmpty())try{if(!RenderCache.state(context,active).equals(prefs().getString("input_state","")))return "素材、配置或应用版本有变更，请重新生成";}catch(IOException e){return "无法检查生成状态，请重新生成";}
+        if(added.isEmpty()&&removed.isEmpty())try{if(!buildState(active).equals(prefs().getString("input_state","")))return "素材、配置或应用版本有变更，请重新生成";}catch(IOException e){return "无法检查生成状态，请重新生成";}
         return added.isEmpty()&&removed.isEmpty()?(getFailedCount()>0?"上次生成存在 "+getFailedCount()+" 个失败入口，建议检查配置":"未发现启动入口变更"):"新增 "+added.size()+" / 移除 "+removed.size()+" 个启动入口，建议重新生成";
+    }
+    private String buildState(ThemeStore.Theme theme)throws IOException{return "contacts-cover-v2:"+RenderCache.state(context,theme);}
+    public boolean needsBuild(ThemeStore.Theme theme)
+    {
+        if(theme==null)return true;
+        File apk=new File(new File(outputDir,theme.id),"IconomorphPack.apk");
+        SharedPreferences saved=context.getSharedPreferences("pack_"+theme.id,0);
+        if(!apk.isFile()||apk.length()==0||saved.getInt("failed_count",0)>0)return true;
+        try{return !buildState(theme).equals(saved.getString("input_state",""));}catch(IOException|RuntimeException e){return true;}
+    }
+    public File ensureBuilt(ProgressListener listener)throws Exception
+    {
+        synchronized(LOCK){
+            ThemeStore.Theme theme=themes.active();
+            if(theme==null)throw new IOException("请先选择图标");
+            if(!needsBuild(theme)&&PackVerifier.verify(getGeneratedApk()))return getGeneratedApk();
+            return build(listener);
+        }
     }
     public File build(ProgressListener listener)throws Exception{synchronized(LOCK){
         ThemeStore.Theme theme=new ThemeStore(context).active();if(theme==null)throw new IOException("请先导入主题");
         File directory=new File(outputDir,theme.id);
         File destination=new File(directory,"IconomorphPack.apk");
         SharedPreferences buildPrefs=context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE);
-        String state=RenderCache.state(context,theme);
+        String state=buildState(theme);
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create pack directory");
         long next=Math.max(getInstalledVersionCode(),getGeneratedVersionCode())+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
         File unsigned=new File(directory,"IconomorphPack-unsigned.apk"),tmp=new File(directory,"IconomorphPack.tmp.apk");

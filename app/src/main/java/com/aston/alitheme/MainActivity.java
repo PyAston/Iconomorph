@@ -110,7 +110,7 @@ public class MainActivity extends AppCompatActivity {
         section("备份与恢复");
         backupButton=button("备份主题到文件",()->{
             if(projects.active()==null)return;
-            new AlertDialog.Builder(this).setMessage("备份主题项目及设置，不包含独立图标素材。图标素材请在图标管理导出 ZIP。")
+            new AlertDialog.Builder(this).setMessage("备份主题项目、设置及已关联的图标素材，不包含 APK 和签名密钥。")
                 .setNegativeButton("取消",null).setPositiveButton("继续",(d,w)->{picking=true;refresh();try{backupPicker.launch("Iconomorph-Theme.zip");}catch(Exception e){picking=false;refresh();append(e.getMessage());}}).show();
         });
         restoreButton=button("从文件恢复主题",()->{picking=true;refresh();try{restorePicker.launch(new String[]{"application/zip","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
@@ -121,12 +121,14 @@ public class MainActivity extends AppCompatActivity {
         iconSummary=text("",14);
         section("导入图标");
         importButton=button("导入图标 ZIP",()->{try{picking=true;refresh();importPicker.launch(new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
+        button("创建空白图标",this::createBlankIcon);
         folderButton=button("从文件夹导入",()->{try{picking=true;refresh();folderPicker.launch(null);}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         section("图标安装");
         editorInstall=button("安装当前图标包",this::buildAndInstall);
         uninstallButton=button("卸载当前图标包",()->{if(packs.getInstalledInfo()!=null)new AlertDialog.Builder(this).setMessage("确认卸载当前图标包？").setNegativeButton("取消",null).setPositiveButton("卸载",(d,w)->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}}).show();});
         editorExport=button("导出当前图标包",this::chooseIconExport);
         editorPark=button("打开主题公园",()->{try{if(!installer.openThemePark())append("未找到主题公园");}catch(Exception e){append(e.getMessage());}});
+        button("管理残留图标包",this::showOrphanPacks);
         editorStatus=text("",14);
 
         panel=workspace.page(3);section("合成参数");compositionSummary=text("",16);
@@ -225,24 +227,67 @@ public class MainActivity extends AppCompatActivity {
             runTask(()->{projects.configure(project,id,description.getText().toString());return "主题设置已保存";},false);
         }).show();
     }
+    private void createBlankIcon()
+    {
+        if(busy||picking)return;
+        EditText name=new EditText(this);name.setSingleLine(true);name.setHint("图标资源名称");
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+        new AlertDialog.Builder(this).setTitle("创建空白图标").setView(name).setNegativeButton("取消",null)
+            .setPositiveButton("创建",(d,w)->{
+                String value=name.getText().toString().trim();
+                if(value.isEmpty()){append("请输入名称");return;}
+                runTask(()->{themes.createTemplate(value);return "空白图标已创建";},false);
+            }).show();
+    }
+    private void showIconMenu(ThemeStore.Theme icon)
+    {
+        if(busy||picking)return;
+        new AlertDialog.Builder(this).setTitle(icon.name).setItems(new String[]{"详细信息","重命名","复制图标资源","导出","删除图标资源"},(d,w)->{
+            if(w==0)new AlertDialog.Builder(this).setTitle(icon.name).setMessage("PNG 数量："+new ThemeResources(icon).getCount()+"\n包名："+PackManager.packageFor(icon)).setPositiveButton("关闭",null).show();
+            else if(w==1||w==2){
+                EditText name=new EditText(this);name.setSingleLine(true);name.setText(icon.name+(w==2?" 副本":""));
+                name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+                new AlertDialog.Builder(this).setTitle(w==1?"重命名":"复制图标").setView(name).setNegativeButton("取消",null)
+                    .setPositiveButton("保存",(a,b)->{String value=name.getText().toString().trim();runTask(()->{if(w==1)themes.rename(icon,value);else themes.duplicate(icon,value);return "已保存图标资源";},false);}).show();
+            }else if(w==3){themes.select(icon);refresh();chooseIconExport();}
+            else{
+                new AlertDialog.Builder(this).setMessage("删除图标资源及配置？已安装 APK 保留；关联主题将解除关联。")
+                    .setNegativeButton("取消",null).setPositiveButton("删除",(a,b)->runTask(()->{
+                        themes.remove(icon);projects.unlinkIcon(icon.id);return "图标资源已删除";
+                    },false)).show();
+            }
+        }).setNegativeButton("关闭",null).show();
+    }
+    private void showOrphanPacks()
+    {
+        if(busy||picking)return;
+        Set<String> known=new HashSet<>();for(ThemeStore.Theme icon:themes.list())known.add(PackManager.packageFor(icon));
+        List<PackageInfo> orphan=new ArrayList<>();
+        for(PackageInfo info:getPackageManager().getInstalledPackages(0))if(PackManager.isManagedPackage(info.packageName)&&!known.contains(info.packageName))orphan.add(info);
+        if(orphan.isEmpty()){Toast.makeText(this,"没有残留图标包",Toast.LENGTH_SHORT).show();return;}
+        String[] labels=new String[orphan.size()];
+        for(int i=0;i<labels.length;i++){PackageInfo info=orphan.get(i);labels[i]=(info.applicationInfo==null?info.packageName:info.applicationInfo.loadLabel(getPackageManager()))+"\n"+info.packageName;}
+        new AlertDialog.Builder(this).setTitle("残留图标包").setItems(labels,(d,w)->new AlertDialog.Builder(this).setMessage("确认卸载 "+labels[w]+"？")
+            .setNegativeButton("取消",null).setPositiveButton("卸载",(a,b)->{try{installer.uninstall(orphan.get(w).packageName);}catch(Exception ex){append(ex.getMessage());}}).show()).setNegativeButton("关闭",null).show();
+    }
     private void buildAndInstall()
     {
         if(themes.active()==null)return;
-        runTask(()->{packs.build(this::postLog);return packs.getFailedCount()==0?"图标包已生成":"部分图标生成失败："+packs.getFailedCount();},true);
+        runTask(()->{packs.ensureBuilt(this::postLog);return packs.getFailedCount()==0?"图标包已准备":"部分图标生成失败："+packs.getFailedCount();},true);
     }
     private void chooseIconExport()
     {
         if(themes.active()==null||busy||picking)return;
         new AlertDialog.Builder(this).setTitle("导出当前图标包").setItems(new String[]{"ZIP（素材与配置，可重新导入）","APK（安装包）"},(d,w)->{
             if(w==0){picking=true;refresh();try{iconZipPicker.launch("Iconomorph-Icons.zip");}catch(Exception e){picking=false;refresh();append(e.getMessage());}}
-            else if(packs.hasGeneratedApk())export();
-            else runTask(()->{packs.build(this::postLog);return "APK 已生成，请再次选择导出 APK";},false);
+            else runTask(()->{packs.ensureBuilt(this::postLog);return "APK 已准备";},false,this::export);
         }).setNegativeButton("取消",null).show();
     }
     private void install(){try{if(!packs.hasGeneratedApk()){append("请先生成图标包");return;}if(installer.install(packs.getGeneratedApk()))append("已启动系统安装器");else append("授权后请点击安装 / 更新已生成 APK");}catch(Exception e){append("安装失败："+e.getMessage());}}
     private void export(){try{picking=true;refresh();exportPicker.launch(exporter.createExportIntent("IconomorphPack-"+packs.getGeneratedVersionCode()+".apk"));}catch(Exception e){picking=false;refresh();append("导出失败："+e.getMessage());}}
     private interface Job{String run()throws Exception;}
-    private void runTask(Job job,boolean installAfter){if(busy||picking)return;busy=true;refresh();new Thread(()->{String result;boolean ok=false;try{result=job.run();ok=true;}catch(Exception e){android.util.Log.e("Iconomorph","Operation failed: "+e.getClass().getSimpleName());result="操作失败："+e.getMessage();}final String message=result;final boolean success=ok;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;append(message);refresh();if(success&&installAfter){pendingInstall=true;maybeInstall();}});},"Iconomorph-worker").start();}
+    private void runTask(Job job,boolean installAfter){runTask(job,installAfter,null);}
+    private void runTask(Job job,boolean installAfter,Runnable after){if(busy||picking)return;busy=true;refresh();new Thread(()->{String result;boolean ok=false;try{result=job.run();ok=true;}catch(Exception e){android.util.Log.e("Iconomorph","Operation failed: "+e.getClass().getSimpleName());result="操作失败："+e.getMessage();}final String message=result;final boolean success=ok;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;append(message);refresh();if(success&&installAfter){pendingInstall=true;maybeInstall();}else if(success&&after!=null)after.run();});},"Iconomorph-worker").start();}
     private void maybeInstall()
     {
         if(!resumed||!pendingInstall||isFinishing()||isDestroyed())return;
@@ -308,9 +353,14 @@ public class MainActivity extends AppCompatActivity {
                 boolean installed=false;
                 try{getPackageManager().getPackageInfo(PackManager.packageFor(icon),0);installed=true;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
                 ThemeResources resources=new ThemeResources(icon);
-                items.add(new CatalogView.Item(icon.id,icon.name,(selected?"当前 · ":"")+(installed?"已安装":"未安装"),resources,"icon_pattern.png",()->{
+                boolean generated=new java.io.File(new java.io.File(getFilesDir(),"GeneratedPacks/"+icon.id),"IconomorphPack.apk").isFile();
+                boolean stale=selected&&packs.needsBuild(icon);
+                int state=installed?(stale?3:1):generated?4:2;
+                String label=state==3?"待更新":state==1?"已安装":state==4?"已生成":"未安装";
+                CatalogView.Item item=new CatalogView.Item(icon.id,icon.name,(selected?"当前 · ":"")+label,resources,resources.coverName(),()->{
                     if(busy||picking)return;themes.select(icon);refresh();
-                },installed?1:2,selected));
+                },state,selected);
+                item.longAction=()->showIconMenu(icon);items.add(item);
             }
             editorCatalog.submit(items);
         }else if(page==4){

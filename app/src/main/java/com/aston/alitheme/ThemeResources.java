@@ -28,6 +28,9 @@ public class ThemeResources {
         BitmapFactory.Options opts=new BitmapFactory.Options();opts.inPreferredConfig=Bitmap.Config.ARGB_8888;opts.inScaled=false;
         return BitmapFactory.decodeFile(f.getAbsolutePath(),opts);
     }
+    public static final String CONTACTS_COVER="com.android.contacts.png";
+    public String coverName(){return contains(CONTACTS_COVER)?CONTACTS_COVER:"icon_pattern.png";}
+    public Bitmap getCover(){return getBitmap(coverName());}
     public Bitmap getPattern(){return getBitmap("icon_pattern.png");}
     public Bitmap getMask(){return getBitmap("icon_mask.png");}
     public Bitmap getBorder(){return getBitmap("icon_border.png");}

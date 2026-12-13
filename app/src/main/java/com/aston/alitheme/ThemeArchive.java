@@ -16,14 +16,18 @@ final class ThemeArchive
 
     void backup(ThemeStore.Theme theme,Uri uri)throws Exception
     {
+        try(OutputStream raw=context.getContentResolver().openOutputStream(uri,"wt")){if(raw==null)throw new IOException("无法写入备份");writeArchive(theme,raw);}
+    }
+
+    void writeArchive(ThemeStore.Theme theme,OutputStream raw)throws Exception
+    {
         JSONObject metadata=new JSONObject();
         metadata.put("format",1);metadata.put("name",theme.name);
         JSONObject settings=new JSONObject();
         for(Map.Entry<String,?> e:context.getSharedPreferences("icon_config_"+theme.id,0).getAll().entrySet())
             settings.put(e.getKey(),e.getValue());
         metadata.put("settings",settings);
-        try(OutputStream raw=context.getContentResolver().openOutputStream(uri,"wt")){
-            if(raw==null)throw new IOException("无法写入备份");
+        {
             try(ZipOutputStream zip=new ZipOutputStream(raw)){
                 zip.putNextEntry(new ZipEntry("theme.json"));
                 zip.write(metadata.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();
@@ -57,6 +61,11 @@ final class ThemeArchive
 
     ThemeStore.Theme restore(Uri uri)throws Exception
     {
+        try(InputStream raw=context.getContentResolver().openInputStream(uri)){if(raw==null)throw new IOException("无法读取备份");return readArchive(raw);}
+    }
+
+    ThemeStore.Theme readArchive(InputStream input)throws Exception
+    {
         File root=new File(context.getFilesDir(),"UserThemes");
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建主题目录");
         String id=UUID.randomUUID().toString();
@@ -68,14 +77,13 @@ final class ThemeArchive
         Set<String> seen=new HashSet<>();
         long total=0;int count=0;
         try{
-            try(InputStream raw=context.getContentResolver().openInputStream(uri)){
-                if(raw==null)throw new IOException("无法读取备份");
-                try(ZipInputStream zip=new ZipInputStream(raw)){
+            {
+                try(ZipInputStream zip=new ZipInputStream(input)){
                     ZipEntry entry;byte[] buffer=new byte[8192];
                     while((entry=zip.getNextEntry())!=null){
                         String path=entry.getName();
                         if(++count>6001||!seen.add(path.toLowerCase(Locale.ROOT)))throw new IOException("重复条目或数量超限");
-                        if(entry.isDirectory())continue;
+                        if(entry.isDirectory())throw new IOException("不支持目录条目");
                         boolean meta=path.equals("theme.json");
                         if(!meta&&!path.matches("(icons|custom)/[A-Za-z0-9_.#$-]+[.][pP][nN][gG]"))throw new IOException("无效备份条目");
                         if(path.length()>210)throw new IOException("文件名过长");
