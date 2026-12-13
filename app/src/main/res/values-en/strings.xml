@@ -78,10 +78,23 @@
     <string name="nav_editor">Icon management</string>
     <string name="nav_publish">Theme settings</string>
     <string name="add_materials">Add PNG materials</string>
-    <string name="batch_folder_help">Choose an icon folder or its parent. Direct PNG files in an individual folder are imported as one icon set; a parent imports its immediate subfolders. Folder names become set names. Existing names are skipped.</string>
-    <string name="batch_folder_result">Imported %1$d, skipped %2$d, failed %3$d. See the activity log for details.</string>
+    <string name="batch_folder_help">Choose an icon folder or its parent. Direct PNG files in an individual folder are imported as one icon set; a parent imports its immediate subfolders. Folder names become set names. Existing names are synchronized; deeper subfolders are not scanned.</string>
+    <string name="batch_folder_result">Imported %1$d, synchronized %2$d, failed %3$d. See the activity log for details.</string>
     <string name="create_theme">Create theme</string>
     <string name="import_icons">Import icons</string>
     <string name="local_icon_sets">Local icon sets</string>
     <string name="empty_catalog">No items</string>
+    <string name="overview">Resource overview</string>
+    <string name="current_icons">Active icon set</string>
+    <string name="not_selected">None selected</string>
+    <string name="shortcuts">Shortcuts</string>
+    <string name="ready">Ready</string>
+    <string name="operation_log">Activity log</string>
+    <string name="clear_log">Clear</string>
+    <string name="theme_count">Themes</string>
+    <string name="icon_count">Icon sets</string>
+    <string name="installed_status">Installation: %1$s</string>
+    <string name="local_apk">Local APK: %1$s</string>
+    <string name="task_running">Working…</string>
+    <string name="task_preparing">Working…</string>
 </resources>

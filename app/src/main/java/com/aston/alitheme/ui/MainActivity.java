@@ -62,13 +62,13 @@ public class MainActivity extends AppCompatActivity {
     private final Set<String> chosenIcons=new LinkedHashSet<>(),chosenProjects=new LinkedHashSet<>(),chosenMaterials=new LinkedHashSet<>();
     private String materialSelectionId="";
     private final List<Button> iconSingle=new ArrayList<>(),iconMulti=new ArrayList<>(),projectSingle=new ArrayList<>(),projectMulti=new ArrayList<>(),materialSingle=new ArrayList<>(),materialMulti=new ArrayList<>();
-    private Button editorInstall,editorExport,editorPark;
+    private Button editorPark;
     private TextView editorStatus;
     private LinearLayout compositionHost;
     private CompositionDialog compositionEditor;
     private String editorThemeId;
     private ProgressBar progress;
-    private Button assetsButton,backupButton,restoreButton,templateButton,folderButton,renameButton,copyButton,importButton,deleteButton,iconsButton,scaleButton,uninstallButton,refreshButton;
+    private Button assetsButton,restoreButton,templateButton,folderButton,importButton,iconsButton,scaleButton,refreshButton;
     private boolean busy,picking,monitorRegistered,resumed,pendingInstall;
     private String taskMessage="";
     private boolean bypassNavigationGuard,leavePromptOpen;
@@ -76,7 +76,7 @@ public class MainActivity extends AppCompatActivity {
     private static final java.util.concurrent.atomic.AtomicBoolean MUTATION=new java.util.concurrent.atomic.AtomicBoolean(false);
     private final android.os.Handler lifecycleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable waitForMutation=new Runnable(){public void run(){if(isDestroyed()||isFinishing())return;if(MUTATION.get()){lifecycleHandler.postDelayed(this,250);return;}busy=false;append("上一界面的操作已结束，请检查结果");refresh();}};
-    private final java.util.concurrent.ExecutorService statusWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ThreadPoolExecutor statusWorker=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>());
     private int statusGeneration;
     private java.util.concurrent.Future<?> statusFuture;
     private String changeStatus="尚未检查",cacheStatus="尚未统计",statusThemeId="";
@@ -229,7 +229,7 @@ public class MainActivity extends AppCompatActivity {
         panel=workspace.page(0);refreshButton=dashboard.refresh;refreshButton.setOnClickListener(v->{if(!busy&&!picking)refresh();});
         workspace.setNavigationGuard(index->{if(bypassNavigationGuard)return true;if(workspace.selected()==3&&index!=3&&compositionEditor!=null&&compositionEditor.hasUnsavedChanges()){confirmEditorExit(()->{bypassNavigationGuard=true;try{workspace.select(index);}finally{bypassNavigationGuard=false;}});return false;}return true;});
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
-        busy=MUTATION.get();picking=pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
+        busy=MUTATION.get();picking=state!=null&&state.getBoolean("picker_pending")||pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
     }
     private Button compactButton(LinearLayout row,String title,Runnable action)
     {
@@ -491,7 +491,7 @@ public class MainActivity extends AppCompatActivity {
         catch(Exception e){picking=false;materialTarget=null;materialThemeId=null;refresh();append(e.getMessage());}
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);state.putStringArrayList("chosen_icons",new ArrayList<>(chosenIcons));state.putStringArrayList("chosen_projects",new ArrayList<>(chosenProjects));state.putStringArrayList("chosen_materials",new ArrayList<>(chosenMaterials));state.putString("material_selection_id",materialSelectionId);state.putStringArrayList("batch_export_ids",batchExportIds);state.putStringArrayList("package_queue",new ArrayList<>(packageQueue));state.putBoolean("queue_install",queueInstall);state.putString("pending_package",pendingPackage);state.putLong("pending_version",pendingVersion);state.putInt("queue_success",queueSuccess);state.putInt("queue_failed",queueFailed);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
+        super.onSaveInstanceState(state);state.putBoolean("picker_pending",picking);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);state.putStringArrayList("chosen_icons",new ArrayList<>(chosenIcons));state.putStringArrayList("chosen_projects",new ArrayList<>(chosenProjects));state.putStringArrayList("chosen_materials",new ArrayList<>(chosenMaterials));state.putString("material_selection_id",materialSelectionId);state.putStringArrayList("batch_export_ids",batchExportIds);state.putStringArrayList("package_queue",new ArrayList<>(packageQueue));state.putBoolean("queue_install",queueInstall);state.putString("pending_package",pendingPackage);state.putLong("pending_version",pendingVersion);state.putInt("queue_success",queueSuccess);state.putInt("queue_failed",queueFailed);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
     }
     private void showDefaultScale()
     {
@@ -524,6 +524,7 @@ public class MainActivity extends AppCompatActivity {
             if(value.isEmpty()){name.setError("请输入名称");return;}
             if(!result.portable&&(!result.pattern()||!result.mask())&&!defaults.isChecked()){name.setError("请补齐图层或允许使用默认图层");return;}
             Runnable proceed=()->{
+                if(busy||picking||MUTATION.get())return;
                 boolean useDefaults=defaults.isChecked();accepted[0]=true;dialog.dismiss();
                 runTask(()->{
                     try(java.io.InputStream input=new java.io.FileInputStream(result.archive)){
@@ -741,7 +742,7 @@ public class MainActivity extends AppCompatActivity {
                 Runnable completion=()->{
                     if(!success){showTaskError("操作失败",message);return;}
                     if(installAfter){pendingInstall=true;maybeInstall();}
-                    else if(after!=null)after.run();
+                    else if(after!=null){Toast.makeText(this,message,Toast.LENGTH_LONG).show();after.run();}
                     else Toast.makeText(this,message,Toast.LENGTH_LONG).show();
                 };
                 if(resumed)completion.run();else deferredAction=completion;
@@ -784,6 +785,7 @@ public class MainActivity extends AppCompatActivity {
         if(statusWorker.isShutdown())return;
         int version=++statusGeneration;
         if(statusFuture!=null)statusFuture.cancel(false);
+        statusWorker.purge();
         statusFuture=statusWorker.submit(()->{
             String changes,cache;boolean stale;
             try{changes=packs.getAppChangeStatus();cache=format(packs.getCacheSize());stale=active!=null&&packs.needsBuild(active);}
@@ -845,7 +847,7 @@ public class MainActivity extends AppCompatActivity {
                 for(ThemeStore.Theme icon:icons)if(icon.id.equals(project.iconId)){resources=new ThemeResources(icon);break;}
                 items.add(new CatalogView.Item(project.id,project.name,current!=null&&current.id.equals(project.id)?"当前主题":"主题项目",resources,resources==null?null:resources.coverName(),()->toggle(chosenProjects,project.id),0,chosenProjects.contains(project.id)));
             }
-            projectList.setVisibility(allProjects.isEmpty()?View.GONE:View.VISIBLE);projectCatalog.submit(items);
+            projectList.setVisibility(View.VISIBLE);projectCatalog.submit(items);
         }else if(page==2){
             for(ThemeStore.Theme icon:icons){
                 boolean current=active!=null&&active.id.equals(icon.id),installed=false;
@@ -854,7 +856,7 @@ public class MainActivity extends AppCompatActivity {
                 ThemeResources resources=new ThemeResources(icon);
                 boolean generated=packs.generatedApk(icon).isFile();
                 int local=getSharedPreferences("pack_"+icon.id,0).getInt("version_code",0);
-                boolean stale=(current&&selectedStale)||local>version||!getSharedPreferences("pack_"+icon.id,0).contains("input_state");
+                boolean stale=(current&&selectedStale)||local!=version||!generated||!getSharedPreferences("pack_"+icon.id,0).contains("input_state");
                 int state=installed?(stale?3:1):generated?4:2;
                 String label=state==3?"待更新":state==1?"已安装":state==4?"已生成":"未安装";
                 items.add(new CatalogView.Item(icon.id,icon.name,(current?"当前 · ":"")+label,resources,resources.coverName(),()->toggle(chosenIcons,icon.id),state,chosenIcons.contains(icon.id)));
@@ -871,7 +873,7 @@ public class MainActivity extends AppCompatActivity {
         selectionButtons();
     }
 
-    @Override protected void onDestroy(){closeComposition();lifecycleHandler.removeCallbacks(waitForMutation);statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);statusWorker.shutdown();deferredAction=null;super.onDestroy();}
+    @Override protected void onDestroy(){closeComposition();lifecycleHandler.removeCallbacks(waitForMutation);statusGeneration++;if(statusFuture!=null)statusFuture.cancel(false);statusWorker.shutdownNow();deferredAction=null;super.onDestroy();}
 
     private void updatePageSummaries(ThemeStore.Theme active,String installed,boolean generated)
     {

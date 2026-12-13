@@ -32,13 +32,13 @@ final class DashboardView extends LinearLayout
         ResourceWorkspace split = new ResourceWorkspace(context);
         addView(split,new LayoutParams(-1,-2));
         LinearLayout overview = split.library;
-        TextView heading = label("资源概览",20);
+        TextView heading = label(getContext().getString(R.string.overview),20);
         heading.setTypeface(null,Typeface.BOLD);
         overview.addView(heading);
         LinearLayout metrics = new LinearLayout(context);
         overview.addView(metrics,new LayoutParams(-1,-2));
-        projects = metric(metrics,"主题");
-        icons = metric(metrics,"图标资源");
+        projects = metric(metrics,getContext().getString(R.string.theme_count));
+        icons = metric(metrics,getContext().getString(R.string.icon_count));
         LinearLayout current = new LinearLayout(context);
         current.setOrientation(VERTICAL);
         current.setPadding(dp(16),dp(12),dp(16),dp(12));
@@ -46,8 +46,8 @@ final class DashboardView extends LinearLayout
         LayoutParams currentParams = new LayoutParams(-1,-2);
         currentParams.topMargin=dp(12);
         overview.addView(current,currentParams);
-        current.addView(label("当前图标资源",13));
-        active=label("未选择",20);
+        current.addView(label(getContext().getString(R.string.current_icons),13));
+        active=label(getContext().getString(R.string.not_selected),20);
         active.setTypeface(null,Typeface.BOLD);
         current.addView(active);
         installed=label("",14);
@@ -57,15 +57,15 @@ final class DashboardView extends LinearLayout
         for(TextView view:new TextView[]{active,installed,apk,(TextView)current.getChildAt(0)})
             view.setTextColor(color(com.google.android.material.R.attr.colorOnPrimaryContainer));
         LinearLayout detail=split.inspector;
-        detail.addView(label("快捷操作",18));
+        detail.addView(label(getContext().getString(R.string.shortcuts),18));
         shortcuts=new LinearLayout(context);
         shortcuts.setOrientation(VERTICAL);
         detail.addView(shortcuts);
         refresh=new MaterialButton(context,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        refresh.setText("刷新状态");
+        refresh.setText(getContext().getString(R.string.refresh));
         refresh.setAllCaps(false);
         detail.addView(refresh,new LayoutParams(-1,dp(48)));
-        task=label("就绪",14);
+        task=label(getContext().getString(R.string.ready),14);
         detail.addView(task);
         progress=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);
@@ -84,10 +84,10 @@ final class DashboardView extends LinearLayout
         LinearLayout logHeader=new LinearLayout(context);
         logHeader.setGravity(Gravity.CENTER_VERTICAL);
         logs.addView(logHeader);
-        TextView logTitle=label("操作记录",18);
+        TextView logTitle=label(getContext().getString(R.string.operation_log),18);
         logHeader.addView(logTitle,new LayoutParams(0,-2,1));
         Button clear=new MaterialButton(context,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        clear.setText("清空");
+        clear.setText(getContext().getString(R.string.clear_log));
         logHeader.addView(clear);
         log=label("",13);
         log.setTextIsSelectable(true);
@@ -130,9 +130,9 @@ final class DashboardView extends LinearLayout
         projects.setText(String.valueOf(projectCount));
         icons.setText(String.valueOf(iconCount));
         active.setText(name);
-        installed.setText("安装状态："+installedLabel);
-        apk.setText("本地 APK："+apkLabel);
-        task.setText(busy?"任务处理中…":"就绪");
+        installed.setText(getContext().getString(R.string.installed_status,installedLabel));
+        apk.setText(getContext().getString(R.string.local_apk,apkLabel));
+        task.setText(busy?getContext().getString(R.string.task_running):getContext().getString(R.string.ready));
     }
 
     private TextView metric(LinearLayout row,String title)

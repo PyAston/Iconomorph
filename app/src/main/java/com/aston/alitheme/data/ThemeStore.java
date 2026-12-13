@@ -388,11 +388,11 @@ public final class ThemeStore {
         if(!editor.commit()){
             trash.renameTo(theme.directory);prefs.edit().putString("name_"+theme.id,theme.name).putString("active",previous).commit();throw new IOException("删除配置失败");
         }
-        deleteTree(trash);
+        try{deleteTree(trash);}catch(IOException e){android.util.Log.w("Iconomorph","Deleted source cleanup failed",e);}
         context.deleteSharedPreferences("icon_config_"+theme.id);
-        deleteTree(new File(new File(context.getFilesDir(),"GeneratedPacks"),theme.id));
+        try{deleteTree(new File(new File(context.getFilesDir(),"GeneratedPacks"),theme.id));}catch(IOException e){android.util.Log.w("Iconomorph","Deleted APK cleanup failed",e);}
         context.deleteSharedPreferences("pack_"+theme.id);
-        deleteTree(new File(new File(context.getCacheDir(),"RenderedIcons"),theme.id));
+        try{deleteTree(new File(new File(context.getCacheDir(),"RenderedIcons"),theme.id));}catch(IOException e){android.util.Log.w("Iconomorph","Deleted render cleanup failed",e);}
     }
     public static void deleteTree(File file) throws IOException {
         if (java.nio.file.Files.isSymbolicLink(file.toPath())) { java.nio.file.Files.deleteIfExists(file.toPath()); return; }

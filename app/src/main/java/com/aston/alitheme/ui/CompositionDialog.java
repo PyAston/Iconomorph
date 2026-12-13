@@ -35,7 +35,6 @@ final class CompositionDialog
     private final java.util.concurrent.ThreadPoolExecutor renderExecutor=new java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.LinkedBlockingQueue<>());
     private java.util.concurrent.Future<?> pendingRender;
     private volatile int renderGeneration;
-    private PreviewResult displayed;
     private Bitmap coverBitmap;
     private ImageView coverImage;
     private boolean ready;
@@ -210,7 +209,7 @@ final class CompositionDialog
         if(image!=null)image.setImageDrawable(null);
         if(sampleRow!=null)sampleRow.removeAllViews();
         if(coverImage!=null)coverImage.setImageDrawable(null);
-        displayed=null;coverBitmap=null;coverImage=null;
+        coverBitmap=null;coverImage=null;
         rendered=null;
         original=null;
         renderGeneration++;
@@ -382,7 +381,6 @@ final class CompositionDialog
             activity.runOnUiThread(()->{
                 if(closed||activity.isDestroyed()||generation!=renderGeneration){result.discard();return;}
                 sourceImage.setImageBitmap(result.source);image.setImageBitmap(result.output);rendered=result.output;
-                displayed=result;
                 sampleRow.removeAllViews();
                 for(int i=0;i<result.samples.size();i++){
                     ImageView tile=new ImageView(activity);tile.setImageBitmap(result.samples.get(i));tile.setContentDescription(result.labels.get(i));

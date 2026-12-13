@@ -151,7 +151,7 @@ final class WorkspaceLayout extends LinearLayout
     void showTask(boolean running,String message)
     {
         taskBar.setVisibility(running?View.VISIBLE:View.GONE);
-        if(running)taskMessage.setText(message==null||message.isEmpty()?"正在处理…":message);
+        if(running)taskMessage.setText(message==null||message.isEmpty()?getContext().getString(R.string.task_preparing):message);
     }
 
     void arrange()

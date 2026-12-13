@@ -39,7 +39,7 @@
     <string name="adaptive_front">自适应图标：仅前景层</string>
     <string name="adaptive_back">自适应图标：仅背景层</string>
     <string name="adaptive_hint">分层提取仅影响支持自适应图标的应用。</string>
-    <string name="save_hint">修改后请保存；离开页面将放弃未保存的调整。</string>
+    <string name="save_hint">离开页面前可保存或放弃未保存的调整。</string>
     <string name="search_name">搜索名称</string>
     <string name="current_state">当前工作状态</string>
     <string name="build_install">生成并安装图标包</string>
@@ -78,10 +78,23 @@
     <string name="nav_editor">图标管理</string>
     <string name="nav_publish">主题设置</string>
     <string name="add_materials">新增 PNG 素材</string>
-    <string name="batch_folder_help">可选择直接存放 PNG 的图标文件夹，也可选择包含多个图标文件夹的父目录。自动识别单套或批量导入，使用文件夹名称命名。同名跳过，不扫描更深层级。</string>
-    <string name="batch_folder_result">批量导入完成：成功 %1$d，跳过 %2$d，失败 %3$d。详情见运行日志。</string>
+    <string name="batch_folder_help">可选择直接存放 PNG 的图标文件夹，也可选择包含多个图标文件夹的父目录。自动识别单套或批量导入，使用文件夹名称命名。同名资源同步，不扫描更深层级。</string>
+    <string name="batch_folder_result">批量导入完成：新增 %1$d，同步 %2$d，失败 %3$d。详情见运行日志。</string>
     <string name="create_theme">创建主题</string>
     <string name="import_icons">导入图标</string>
     <string name="local_icon_sets">本地图标主题</string>
     <string name="empty_catalog">暂无内容</string>
+    <string name="overview">资源概览</string>
+    <string name="current_icons">当前图标资源</string>
+    <string name="not_selected">未选择</string>
+    <string name="shortcuts">快捷操作</string>
+    <string name="ready">就绪</string>
+    <string name="operation_log">操作记录</string>
+    <string name="clear_log">清空</string>
+    <string name="theme_count">主题</string>
+    <string name="icon_count">图标资源</string>
+    <string name="installed_status">安装状态：%1$s</string>
+    <string name="local_apk">本地 APK：%1$s</string>
+    <string name="task_running">任务处理中…</string>
+    <string name="task_preparing">正在处理…</string>
 </resources>
