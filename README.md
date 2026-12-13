@@ -1,4 +1,4 @@
-# SamsungIconCreater (AliTheme)
+# SamsungIconCreater
 
 > **Educational project / 仅供学习与技术研究参考。** Independent, unofficial project. No third-party theme assets or APK downloads are provided. See [DISCLAIMER.md](DISCLAIMER.md) for rights and distribution boundaries.
 
@@ -67,3 +67,7 @@ The MIT license **does not grant rights to user-imported themes, third-party app
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). This table is separate from GitHub's automatically calculated contributor graph.
 
 For copyright and rights-holder concerns, see [DISCLAIMER.md](DISCLAIMER.md).
+
+## Upgrade compatibility / 升级兼容性
+
+The product name is SamsungIconCreater. The legacy Android application ID, generated-pack ID, DEX entry class, private APK filename and signing-key alias are intentionally retained as internal compatibility identifiers so that existing installations, imported themes and signing keys remain usable. They are not the product name.

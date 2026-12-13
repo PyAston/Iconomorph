@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AliTheme"
+rootProject.name = "SamsungIconCreater"
 include(":app")

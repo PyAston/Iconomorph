@@ -55,7 +55,7 @@ public class PackSigner
         }
 
         config = new ApkSigner.SignerConfig.Builder(
-                "AliTheme",
+                "SamsungIconCreater",
                 privateKey,
                 Collections.singletonList(certificate))
                 .build();
@@ -95,7 +95,7 @@ public class PackSigner
                 .setSignaturePaddings(
                         KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
                 .setCertificateSubject(
-                        new X500Principal("CN=AliTheme Icon Pack"))
+                        new X500Principal("CN=SamsungIconCreater Icon Pack"))
                 .setCertificateSerialNumber(BigInteger.valueOf(now))
                 .setCertificateNotBefore(new Date(now - 86400000L))
                 .setCertificateNotAfter(

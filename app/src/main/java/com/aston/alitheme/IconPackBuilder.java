@@ -30,7 +30,7 @@ public class IconPackBuilder {
                     if(!normalized.compress(Bitmap.CompressFormat.PNG,100,bytes))throw new IllegalStateException("PNG 编码失败");
                     String resource=String.format(Locale.ROOT,"ic_%05d",index++);
                     pack.addDrawable(resource,bytes.toByteArray());pack.addMapping(app.getComponent(),resource);
-                    Log.i("AliPack",app.name+" | "+resource+" | "+generator.getSourceName(app));
+                    Log.i("IconPackBuild",app.name+" | "+resource+" | "+generator.getSourceName(app));
                 }finally{if(normalized!=null&&normalized!=bitmap)normalized.recycle();if(bitmap!=null)bitmap.recycle();}
             }
         }finally{generator.release();}

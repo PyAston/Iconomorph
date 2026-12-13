@@ -15,14 +15,14 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="AliTheme"
+            android:text="SamsungIconCreater"
             android:textSize="30sp"
             android:textStyle="bold"/>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="阿狸主题管理器"
+            android:text="图标包管理器"
             android:textSize="16sp"
             android:layout_marginBottom="24dp"/>
 

@@ -1,4 +1,4 @@
-SamsungIconCreater / AliTheme — Third-party notices
+SamsungIconCreater — Third-party notices
 
 Project source: MIT License, see LICENSE.
 

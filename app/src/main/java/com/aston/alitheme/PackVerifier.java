@@ -9,7 +9,7 @@ import java.io.File;
 
 public class PackVerifier
 {
-    private static final String TAG = "AliVerify";
+    private static final String TAG = "IconPackVerify";
 
     public static boolean verify(File apk) throws Exception
     {
