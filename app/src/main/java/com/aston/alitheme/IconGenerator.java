@@ -18,7 +18,7 @@ public class IconGenerator {
         if(mode==IconConfig.THEME){Bitmap b=theme.getBitmap(name);if(b==null)throw new IllegalStateException("指定主题素材不存在");return b;}
         if(mode==IconConfig.AUTO){String match=match(app);if(match!=null){Bitmap b=theme.getBitmap(match);if(b!=null)return b;}}
         CompositionSettings settings=config.getComposition();
-        Bitmap original=extractor.extract(app,settings.size);if(original==null)return null;
+        Bitmap original=extractor.extract(app,settings.size,settings.adaptiveMode);if(original==null)return null;
         try{renderer.setComposition(settings);renderer.setScale(scale);return renderer.render(original);}finally{original.recycle();}
     }
     public boolean isMatched(AppScanner.AppEntry a){int mode=config.getMode(a);return mode==IconConfig.THEME||(mode==IconConfig.AUTO&&match(a)!=null);}

@@ -24,7 +24,7 @@ public class IconConfig {
                 prefs.getInt("render_x",0),prefs.getInt("render_y",0),
                 prefs.getInt("render_rotation",0),prefs.getInt("render_opacity",100),
                 prefs.getBoolean("render_pattern",true),prefs.getBoolean("render_mask",true),
-                prefs.getBoolean("render_border",true));
+                prefs.getBoolean("render_border",true),prefs.getInt("render_adaptive",0));
     }
 
     public void saveComposition(CompositionSettings value,float scale)
@@ -34,7 +34,7 @@ public class IconConfig {
                 .putInt("render_y",value.y).putInt("render_rotation",value.rotation)
                 .putInt("render_opacity",value.opacity).putBoolean("render_pattern",value.pattern)
                 .putBoolean("render_mask",value.mask).putBoolean("render_border",value.border)
-                .putFloat("default_scale",scale).apply();
+                .putInt("render_adaptive",value.adaptiveMode).putFloat("default_scale",scale).apply();
     }
 
     public void setAlias(String packageName,String material){

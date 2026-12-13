@@ -14,7 +14,7 @@ final class CompositionDialog
     private final Runnable saved;
     private LinearLayout content;
     private ImageView image;
-    private Spinner sizes;
+    private Spinner sizes,adaptive;
     private SeekBar scale,x,y,rotation,opacity;
     private CheckBox pattern,mask,border;
     private IconRenderer renderer;
@@ -62,6 +62,12 @@ final class CompositionDialog
         pattern=check("启用 Pattern 底板",current.pattern);
         mask=check("启用 Mask 蒙版",current.mask);
         border=check("启用 Border 覆盖层",current.border);
+        adaptive=new Spinner(activity);
+        ArrayAdapter<String> adaptiveAdapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,
+                new String[]{"自适应图标：完整图标","自适应图标：仅前景层","自适应图标：仅背景层"});
+        adaptiveAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        adaptive.setAdapter(adaptiveAdapter);content.addView(adaptive);adaptive.setSelection(current.adaptiveMode);
+        TextView note=new TextView(activity);note.setText("下方图层提取方式只影响支持 AdaptiveIconDrawable 的应用，普通图标不变。");content.addView(note);
         renderer=new IconRenderer(new ThemeResources(theme));
         original=new IconExtractor(activity).toBitmap(activity.getDrawable(R.drawable.iconomorph_launcher),512);
         sizes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
@@ -73,7 +79,7 @@ final class CompositionDialog
                 .setPositiveButton("保存",(d,w)->{config.saveComposition(value(),(scale.getProgress()+10)/100f);saved.run();}).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
             updating=true;
-            sizes.setSelection(2);scale.setProgress(40);x.setProgress(50);y.setProgress(50);
+            sizes.setSelection(2);adaptive.setSelection(0);scale.setProgress(40);x.setProgress(50);y.setProgress(50);
             rotation.setProgress(180);opacity.setProgress(100);
             pattern.setChecked(true);mask.setChecked(true);border.setChecked(true);
             updating=false;preview();
@@ -117,7 +123,7 @@ final class CompositionDialog
         if(position<0)position=2;
         return new CompositionSettings(CompositionSettings.SIZES[position],x.getProgress()-50,
                 y.getProgress()-50,rotation.getProgress()-180,opacity.getProgress(),
-                pattern.isChecked(),mask.isChecked(),border.isChecked());
+                pattern.isChecked(),mask.isChecked(),border.isChecked(),Math.max(0,adaptive.getSelectedItemPosition()));
     }
 
     private void preview()

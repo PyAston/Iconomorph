@@ -4,12 +4,18 @@ package com.aston.alitheme;
 public final class CompositionSettings
 {
     public static final int[] SIZES = {96, 128, 192, 256, 384, 512};
-    public final int size, x, y, rotation, opacity;
+    public final int size, x, y, rotation, opacity, adaptiveMode;
     public final boolean pattern, mask, border;
 
     public CompositionSettings(int size, int x, int y, int rotation, int opacity,
                                boolean pattern, boolean mask, boolean border)
     {
+        this(size,x,y,rotation,opacity,pattern,mask,border,0);
+    }
+
+    public CompositionSettings(int size,int x,int y,int rotation,int opacity,boolean pattern,boolean mask,boolean border,int adaptiveMode)
+    {
+        this.adaptiveMode=clamp(adaptiveMode,0,2);
         boolean supported = false;
         for (int candidate : SIZES) if (candidate == size) supported = true;
         this.size = supported ? size : 192;

@@ -10,6 +10,7 @@ public class ThemeResources {
         File[] list=theme==null?null:theme.icons().listFiles();
         if(list!=null) for(File f:list) if(f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".png")) files.put(f.getName().toLowerCase(Locale.ROOT),f);
     }
+    public File getFile(String name){return name==null?null:files.get(name.toLowerCase(Locale.ROOT));}
     public boolean contains(String name){return name!=null && files.containsKey(name.toLowerCase(Locale.ROOT));}
     public Bitmap getBitmap(String name){File f=name==null?null:files.get(name.toLowerCase(Locale.ROOT));return decode(f);}
     public Bitmap getThumbnail(String name,int size){

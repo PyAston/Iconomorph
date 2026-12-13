@@ -75,6 +75,18 @@ public class IconExtractor
         return bitmap;
     }
 
+    public Bitmap extract(AppScanner.AppEntry app,int size,int adaptiveMode)
+    {
+        Drawable drawable=getOriginalIcon(app);
+        if(drawable instanceof android.graphics.drawable.AdaptiveIconDrawable && adaptiveMode!=0)
+        {
+            android.graphics.drawable.AdaptiveIconDrawable adaptive=(android.graphics.drawable.AdaptiveIconDrawable)drawable;
+            Drawable layer=adaptiveMode==1?adaptive.getForeground():adaptive.getBackground();
+            if(layer!=null)return toBitmap(layer,size);
+        }
+        return toBitmap(drawable,size);
+    }
+
     public Bitmap extract(AppScanner.AppEntry app, int size)
     {
         Drawable drawable;

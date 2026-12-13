@@ -35,9 +35,34 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Uri> folderPicker=registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(),uri->{picking=false;refresh();if(uri!=null)askThemeName(uri,true);});
     private final ActivityResultLauncher<String> backupPicker=registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"),uri->{picking=false;refresh();if(uri!=null){ThemeStore.Theme theme=themes.active();if(theme!=null)runTask(()->{new ThemeArchive(this).backup(theme,uri);return "主题备份完成";},false);}});
     private final ActivityResultLauncher<String[]> restorePicker=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{picking=false;refresh();if(uri!=null)runTask(()->{ThemeStore.Theme theme=new ThemeArchive(this).restore(uri);return "已恢复为新主题："+theme.name;},false);});
+    private String materialTarget,materialThemeId;
+    private final ActivityResultLauncher<String[]> materialPicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
+        picking=false;refresh();
+        ThemeStore.Theme theme=themes.active();
+        String target=materialTarget,id=materialThemeId;materialTarget=null;materialThemeId=null;
+        if(theme==null||!theme.id.equals(id)||uris==null||uris.isEmpty())return;
+        if(target!=null&&uris.size()!=1){append("替换素材时请选择一张 PNG");return;}
+        runTask(()->{
+            MaterialStore store=new MaterialStore(this,theme);
+            int success=0,failed=0;
+            for(Uri uri:uris){
+                try{
+                    String name=target;
+                    if(name==null){
+                        try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                            if(cursor==null||!cursor.moveToFirst())throw new java.io.IOException("无法读取文件名");
+                            name=cursor.getString(0);
+                        }
+                    }
+                    store.put(uri,name,target!=null);success++;
+                }catch(Exception e){failed++;}
+            }
+            return "素材保存："+success+"，失败："+failed+"；请重新生成图标包";
+        },false);
+    });
     private final ActivityResultLauncher<Intent> exportPicker=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{picking=false;refresh();if(result.getResultCode()==RESULT_OK&&result.getData()!=null&&result.getData().getData()!=null){Uri uri=result.getData().getData();runTask(()->{long bytes=exporter.export(packs.getGeneratedApk(),uri);return "已导出："+format(bytes);},false);}});
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);themes=new ThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
+        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");}themes=new ThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(panel);setContentView(scroll);
         ViewCompat.setOnApplyWindowInsetsListener(scroll,(v,insets)->{androidx.core.graphics.Insets b=insets.getInsets(WindowInsetsCompat.Type.systemBars());v.setPadding(b.left,b.top,b.right,b.bottom);return insets;});
         TextView title=text("Iconomorph",30);title.setTypeface(null,android.graphics.Typeface.BOLD);text("用户主题与图标包管理器",16);status=text("",16);status.setTextIsSelectable(true);
@@ -46,7 +71,7 @@ public class MainActivity extends AppCompatActivity {
         renameButton=button("重命名当前主题",()->editThemeName(false));
         copyButton=button("复制当前主题",()->editThemeName(true));
         templateButton=button("创建空白主题模板",()->runTask(()->{themes.createTemplate("自定义主题");return "模板已创建";},false));
-        assetsButton=button("当前主题素材管理",()->{ThemeStore.Theme theme=themes.active();if(theme!=null)new MaterialDialog(this,theme,()->refresh()).show();});
+        assetsButton=button("当前主题素材管理",()->{ThemeStore.Theme theme=themes.active();if(theme!=null)new MaterialDialog(this,theme,()->refresh(),target->pickMaterials(theme,target)).show();});
         backupButton=button("备份当前主题与配置",()->{picking=true;refresh();try{backupPicker.launch("Iconomorph-Theme.zip");}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         restoreButton=button("恢复主题备份",()->{picking=true;refresh();try{restorePicker.launch(new String[]{"application/zip","application/octet-stream"});}catch(Exception e){picking=false;refresh();append(e.getMessage());}});
         installedButton=button("管理所有已安装图标包",this::showInstalledPacks);
@@ -62,6 +87,15 @@ public class MainActivity extends AppCompatActivity {
         uninstallButton=button("卸载图标包",()->{try{installer.uninstall(packs.getPackageName());}catch(Exception e){append(e.getMessage());}});
         refreshButton=button("刷新状态",this::refresh);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);panel.addView(progress);text("运行日志",18);log=text("",14);log.setTextIsSelectable(true);refresh();
+    }
+    private void pickMaterials(ThemeStore.Theme theme,String target){
+        if(busy||picking)return;
+        materialTarget=target;materialThemeId=theme.id;picking=true;refresh();
+        try{materialPicker.launch(new String[]{"image/png"});}
+        catch(Exception e){picking=false;materialTarget=null;materialThemeId=null;refresh();append(e.getMessage());}
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);
     }
     private void showDefaultScale()
     {

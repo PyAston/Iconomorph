@@ -89,7 +89,7 @@ final class ThemeArchive
                 if(key.equals("default_scale")||key.endsWith("}_scale")){
                     if(!(value instanceof Number))throw new IOException("无效缩放配置");
                     float scale=((Number)value).floatValue();if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IOException("缩放超限");editor.putFloat(key,scale);
-                }else if(key.endsWith("}_mode")||key.matches("render_(size|x|y|rotation|opacity)")){
+                }else if(key.endsWith("}_mode")||key.matches("render_(size|x|y|rotation|opacity|adaptive)")){
                     if(!(value instanceof Number))throw new IOException("无效数值配置");
                     int v=((Number)value).intValue();if(key.endsWith("}_mode")&&(v<0||v>4))throw new IOException("无效模式");editor.putInt(key,v);
                 }else if(key.matches("render_(pattern|mask|border)")){
