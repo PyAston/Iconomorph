@@ -38,26 +38,30 @@ public class PackManager {
         added.removeAll(previous);removed.removeAll(now);
         ThemeStore.Theme active=new ThemeStore(context).active();
         if(active==null||!active.id.equals(prefs().getString("theme_id","")))return "主题已切换，请重新生成";
+        if(added.isEmpty()&&removed.isEmpty())try{if(!RenderCache.state(context,active).equals(prefs().getString("input_state","")))return "素材、配置或应用版本有变更，请重新生成";}catch(IOException e){return "无法检查生成状态，请重新生成";}
         return added.isEmpty()&&removed.isEmpty()?(getFailedCount()>0?"上次生成存在 "+getFailedCount()+" 个失败入口，建议检查配置":"未发现启动入口变更"):"新增 "+added.size()+" / 移除 "+removed.size()+" 个启动入口，建议重新生成";
     }
     public File build(ProgressListener listener)throws Exception{synchronized(LOCK){
         ThemeStore.Theme theme=new ThemeStore(context).active();if(theme==null)throw new IOException("请先导入主题");
-        File directory=themeOutput();
+        File directory=new File(outputDir,theme.id);
+        File destination=new File(directory,"IconomorphPack.apk");
+        SharedPreferences buildPrefs=context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE);
+        String state=RenderCache.state(context,theme);
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create pack directory");
         long next=Math.max(getInstalledVersionCode(),getGeneratedVersionCode())+1;if(next>Integer.MAX_VALUE)throw new IOException("Version code overflow");
         File unsigned=new File(directory,"IconomorphPack-unsigned.apk"),tmp=new File(directory,"IconomorphPack.tmp.apk");
         try{
             report(listener,"扫描及生成图标…");IconPackData pack=new IconPackBuilder(context).build(theme,packageFor(theme),(int)next,"1.0");
-            report(listener,"生成映射："+pack.getMappingCount()+"，失败："+pack.failedComponents.size());new ApkBuilder(context).build(pack,unsigned);
+            report(listener,"生成映射："+pack.getMappingCount()+"，失败："+pack.failedComponents.size()+"，重新渲染："+pack.renderedCount+"，缓存复用："+pack.reusedCount);new ApkBuilder(context).build(pack,unsigned);
             report(listener,"签名及验证 APK…");PackSigner.sign(unsigned,tmp);if(!PackVerifier.verify(tmp))throw new IOException("APK 验签失败");
-            if(!tmp.renameTo(getGeneratedApk()))throw new IOException("无法保存 APK");
-            prefs().edit().putInt("version_code",(int)next).putInt("drawable_count",pack.getDrawableCount()).putInt("mapping_count",pack.getMappingCount()).putInt("failed_count",pack.failedComponents.size()).putString("theme_name",theme.name).putString("theme_id",theme.id).putStringSet("scanned_components",new java.util.HashSet<>(pack.scannedComponents)).putLong("build_time",System.currentTimeMillis()).apply();
-            report(listener,"构建完成，版本号："+next);return getGeneratedApk();
+            if(!tmp.renameTo(destination))throw new IOException("无法保存 APK");
+            buildPrefs.edit().putString("input_state",state).putInt("version_code",(int)next).putInt("drawable_count",pack.getDrawableCount()).putInt("mapping_count",pack.getMappingCount()).putInt("failed_count",pack.failedComponents.size()).putString("theme_name",theme.name).putString("theme_id",theme.id).putStringSet("scanned_components",new java.util.HashSet<>(pack.scannedComponents)).putLong("build_time",System.currentTimeMillis()).apply();
+            report(listener,"构建完成，版本号："+next);return destination;
         }finally{unsigned.delete();tmp.delete();}
     }}
     private void report(ProgressListener l,String s){if(l!=null)l.onProgress(s);}
     private File[] dirs(){File ext=context.getExternalFilesDir(null);return new File[]{outputDir,context.getCacheDir(),context.getExternalCacheDir(),ext==null?null:new File(ext,"OriginalIcons"),ext==null?null:new File(ext,"AliIcons"),ext==null?null:new File(ext,"IconPackBuild"),ext==null?null:new File(ext,"GeneratedPacks")};}
     private long size(File f){if(f==null||!f.exists())return 0;if(f.isFile())return f.length();long n=0;File[] children=f.listFiles();if(children!=null)for(File child:children)n+=size(child);return n;}
     public long getCacheSize(){long n=0;for(File f:dirs())n+=size(f);return n;}
-    public long clearCache()throws IOException{synchronized(LOCK){long before=getCacheSize();for(File f:dirs())if(f!=null)ThemeStore.deleteTree(f);for(ThemeStore.Theme theme:themes.list())context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE).edit().remove("drawable_count").remove("mapping_count").remove("failed_count").remove("build_time").remove("theme_name").remove("theme_id").remove("scanned_components").apply();return Math.max(0,before-getCacheSize());}}
+    public long clearCache()throws IOException{synchronized(LOCK){long before=getCacheSize();for(File f:dirs())if(f!=null)ThemeStore.deleteTree(f);for(ThemeStore.Theme theme:themes.list())context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE).edit().remove("drawable_count").remove("mapping_count").remove("failed_count").remove("build_time").remove("theme_name").remove("theme_id").remove("scanned_components").remove("input_state").apply();return Math.max(0,before-getCacheSize());}}
 }

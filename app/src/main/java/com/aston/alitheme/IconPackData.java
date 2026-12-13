@@ -17,6 +17,7 @@ public class IconPackData
     public final Map<String, String> mappings;
 
     public String coverName;
+    public int reusedCount, renderedCount;
     public final java.util.Set<String> scannedComponents = new java.util.HashSet<>();
     public final java.util.Set<String> failedComponents = new java.util.HashSet<>();
 

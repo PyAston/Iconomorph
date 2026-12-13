@@ -42,6 +42,7 @@ public final class IconPackBuilder
         config = new IconConfig(context, theme);
         generator = new IconGenerator(context, theme);
         int outputSize = config.getComposition().size;
+        RenderCache cache = new RenderCache(context,theme);
 
         try
         {
@@ -61,7 +62,7 @@ public final class IconPackBuilder
 
                 try
                 {
-                    addAppIcon(pack, generator, app, index, outputSize);
+                    addAppIcon(pack, generator, app, index, outputSize, cache);
                     index++;
                 }
                 catch (RuntimeException e)
@@ -74,6 +75,7 @@ public final class IconPackBuilder
         finally
         {
             generator.release();
+            cache.prune();
         }
 
         if (pack.mappings.isEmpty() && !pack.failedComponents.isEmpty())
@@ -103,10 +105,15 @@ public final class IconPackBuilder
     }
 
     private void addAppIcon(IconPackData pack, IconGenerator generator,
-                            AppScanner.AppEntry app, int index, int outputSize)
+                            AppScanner.AppEntry app, int index, int outputSize, RenderCache cache)
     {
         Bitmap bitmap = null;
         Bitmap normalized = null;
+        String key=null;
+        try{key=cache.key(app,generator);}catch(java.io.IOException ignored){}
+        String resource=String.format(Locale.ROOT,"ic_%05d",index);
+        byte[] cached=key==null?null:cache.read(key,outputSize);
+        if(cached!=null){pack.addDrawable(resource,cached);pack.addMapping(app.getComponent(),resource);pack.reusedCount++;return;}
 
         try
         {
@@ -118,8 +125,10 @@ public final class IconPackBuilder
 
             normalized = bitmap.getWidth() == outputSize && bitmap.getHeight() == outputSize
                     ? bitmap : fit(bitmap, outputSize);
-            String resource = String.format(Locale.ROOT, "ic_%05d", index);
-            pack.addDrawable(resource, encodePng(normalized));
+            byte[] encoded=encodePng(normalized);
+            pack.addDrawable(resource,encoded);
+            if(key!=null)cache.write(key,encoded);
+            pack.renderedCount++;
             pack.addMapping(app.getComponent(), resource);
         }
         finally
