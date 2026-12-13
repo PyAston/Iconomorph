@@ -49,7 +49,7 @@
     <string name="active_theme">当前主题</string>
     <string name="create_import">创建与导入</string>
     <string name="import_zip">导入主题 ZIP</string>
-    <string name="import_folder">从文件夹创建主题</string>
+    <string name="import_folder">从父文件夹批量导入主题</string>
     <string name="template">创建空白主题模板</string>
     <string name="edit_theme">编辑当前主题</string>
     <string name="rename_theme">重命名当前主题</string>
@@ -75,4 +75,9 @@
     <string name="clear_cache">清理生成数据</string>
     <string name="uninstall">卸载图标包</string>
     <string name="refresh">刷新状态</string>
+    <string name="nav_editor">图标编辑</string>
+    <string name="nav_publish">发布管理</string>
+    <string name="add_materials">新增 PNG 素材</string>
+    <string name="batch_folder_help">请选择父目录 A。每个直接子文件夹 B 对应一套主题，B 内直接存放 PNG（必须包含 icon_pattern.png 和 icon_mask.png），以 B 的文件夹名称为主题名。同名主题跳过，不支持更深层目录。</string>
+    <string name="batch_folder_result">批量导入完成：成功 %1$d，跳过 %2$d，失败 %3$d。详情见运行日志。</string>
 </resources>

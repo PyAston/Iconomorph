@@ -23,7 +23,12 @@ final class WorkspaceLayout extends LinearLayout
     private final LinearLayout nav,body,frame;
     private final ScrollView scroll;
     private final LinearLayout[] pages=new LinearLayout[TITLES.length];
-    private final MaterialButton[] tabs=new MaterialButton[TITLES.length];
+    private static final int[] PRIMARY_PAGES={0,1,2,5};
+    private static final int[] PRIMARY_TITLES={R.string.nav_home,R.string.nav_themes,R.string.nav_editor,R.string.nav_publish};
+    private final MaterialButton[] tabs=new MaterialButton[PRIMARY_PAGES.length];
+    private final MaterialButton[] editorTabs=new MaterialButton[3];
+    private final LinearLayout editorNavigation;
+    private int lastEditorPage=2;
     private final TextView pageTitle,pageSubtitle;
     private int selected;
     private boolean wide;
@@ -68,18 +73,32 @@ final class WorkspaceLayout extends LinearLayout
         heading.setPadding(dp(24),dp(16),dp(24),dp(12));
         heading.addView(pageTitle);heading.addView(pageSubtitle);
         body.addView(heading);
+        editorNavigation=new LinearLayout(context);editorNavigation.setPadding(dp(16),0,dp(16),dp(8));
+        for(int i=0;i<editorTabs.length;i++){
+            final int page=i+2;
+            MaterialButton tab=new MaterialButton(context,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            tab.setText(TITLES[page]);tab.setAllCaps(false);tab.setMinWidth(0);tab.setMinimumWidth(0);
+            tab.setCornerRadius(dp(16));tab.setTextSize(13);tab.setPadding(dp(4),0,dp(4),0);
+            tab.setOnClickListener(v->select(page));
+            editorTabs[i]=tab;
+            LayoutParams lp=new LayoutParams(0,dp(48),1);lp.setMargins(dp(2),0,dp(2),0);
+            editorNavigation.addView(tab,lp);
+        }
+        body.addView(editorNavigation,new LayoutParams(-1,-2));
         scroll=new ScrollView(context);scroll.setFillViewport(true);
         body.addView(scroll,new LayoutParams(-1,0,1));
         for(int i=0;i<TITLES.length;i++){
-            final int page=i;
             pages[i]=new LinearLayout(context);pages[i].setOrientation(VERTICAL);
             pages[i].setPadding(dp(20),dp(4),dp(20),dp(24));
+        }
+        for(int i=0;i<tabs.length;i++){
+            final int primary=PRIMARY_PAGES[i];
             tabs[i]=new MaterialButton(context,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            tabs[i].setText(TITLES[i]);tabs[i].setAllCaps(false);tabs[i].setIconResource(ICONS[i]);tabs[i].setIconSize(dp(20));tabs[i].setIconPadding(dp(6));
+            tabs[i].setText(PRIMARY_TITLES[i]);tabs[i].setAllCaps(false);tabs[i].setIconResource(ICONS[primary]);tabs[i].setIconSize(dp(20));tabs[i].setIconPadding(dp(6));
             tabs[i].setMinWidth(0);tabs[i].setMinimumWidth(0);
             tabs[i].setInsetTop(0);tabs[i].setInsetBottom(0);
             tabs[i].setCornerRadius(dp(20));tabs[i].setStrokeWidth(0);
-            tabs[i].setOnClickListener(v->select(page));
+            tabs[i].setOnClickListener(v->select(primary==2?lastEditorPage:primary));
         }
         arrange();
         select(0);
@@ -92,12 +111,21 @@ final class WorkspaceLayout extends LinearLayout
     {
         if(index<0||index>=pages.length)return;
         selected=index;
+        boolean editor=index>=2&&index<=4;
+        if(editor)lastEditorPage=index;
+        editorNavigation.setVisibility(editor?View.VISIBLE:View.GONE);
+        for(int i=0;i<editorTabs.length;i++){
+            boolean active=index==i+2;
+            editorTabs[i].setSelected(active);
+            editorTabs[i].setBackgroundTintList(ColorStateList.valueOf(color(active?com.google.android.material.R.attr.colorSecondaryContainer:com.google.android.material.R.attr.colorSurface)));
+            editorTabs[i].setTextColor(color(active?com.google.android.material.R.attr.colorOnSecondaryContainer:com.google.android.material.R.attr.colorOnSurface));
+        }
         scroll.removeAllViews();
         scroll.addView(pages[index],new ScrollView.LayoutParams(-1,-2));
         scroll.scrollTo(0,0);
-        pageTitle.setText(TITLES[index]);pageSubtitle.setText(SUBTITLES[index]);
+        pageTitle.setText(editor?R.string.nav_editor:index==5?R.string.nav_publish:TITLES[index]);pageSubtitle.setText(SUBTITLES[index]);
         for(int i=0;i<tabs.length;i++){
-            boolean active=i==index;
+            boolean active=PRIMARY_PAGES[i]==(editor?2:index);
             tabs[i].setSelected(active);
             tabs[i].setBackgroundTintList(ColorStateList.valueOf(color(active?
                     com.google.android.material.R.attr.colorSecondaryContainer:
@@ -130,10 +158,12 @@ final class WorkspaceLayout extends LinearLayout
             frame.setOrientation(VERTICAL);
             frame.addView(body,new LayoutParams(-1,0,1));
             frame.addView(nav,new LayoutParams(-1,-2));
-            for(int r=0;r<2;r++){
-                LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER);
-                nav.addView(row,new LayoutParams(-1,-2));
-                for(int i=r*3;i<r*3+3;i++){MaterialButton tab=tabs[i];tab.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);tab.setGravity(Gravity.CENTER);tab.setTextSize(12);tab.setPadding(dp(2),0,dp(2),0);row.addView(tab,new LayoutParams(0,dp(48),1));}
+            LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER);
+            nav.addView(row,new LayoutParams(-1,-2));
+            for(MaterialButton tab:tabs){
+                tab.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_TOP);tab.setIconPadding(dp(2));
+                tab.setGravity(Gravity.CENTER);tab.setTextSize(10);tab.setPadding(dp(2),0,dp(2),0);
+                tab.setMaxLines(2);row.addView(tab,new LayoutParams(0,dp(64),1));
             }
         }
     }

@@ -49,7 +49,7 @@
     <string name="active_theme">Active theme</string>
     <string name="create_import">Create and import</string>
     <string name="import_zip">Import theme ZIP</string>
-    <string name="import_folder">Create from folder</string>
+    <string name="import_folder">Batch import from parent folder</string>
     <string name="template">Create blank template</string>
     <string name="edit_theme">Edit active theme</string>
     <string name="rename_theme">Rename theme</string>
@@ -75,4 +75,9 @@
     <string name="clear_cache">Clear generated data</string>
     <string name="uninstall">Uninstall icon pack</string>
     <string name="refresh">Refresh status</string>
+    <string name="nav_editor">Icon editor</string>
+    <string name="nav_publish">Publish</string>
+    <string name="add_materials">Add PNG materials</string>
+    <string name="batch_folder_help">Select a parent folder A containing theme folders A/B. Each B must contain PNG files directly, including icon_pattern.png and icon_mask.png. Folder names become theme names. Existing names are skipped; deeper folders are not supported.</string>
+    <string name="batch_folder_result">Imported %1$d, skipped %2$d, failed %3$d. See the activity log for details.</string>
 </resources>
