@@ -70,6 +70,8 @@ public class MainActivity extends AppCompatActivity {
     private ProgressBar progress;
     private Button assetsButton,backupButton,restoreButton,templateButton,folderButton,renameButton,copyButton,importButton,deleteButton,iconsButton,scaleButton,uninstallButton,refreshButton;
     private boolean busy,picking,monitorRegistered,resumed,pendingInstall;
+    private String taskMessage="";
+    private boolean bypassNavigationGuard,leavePromptOpen;
     private static final java.util.concurrent.ExecutorService WORKER=java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final java.util.concurrent.atomic.AtomicBoolean MUTATION=new java.util.concurrent.atomic.AtomicBoolean(false);
     private final android.os.Handler lifecycleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -145,7 +147,7 @@ public class MainActivity extends AppCompatActivity {
         SettingsDialog.applyAppearance(this);
         super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");exportLibraryApks=state.getBoolean("export_library_apks");restoreSelection(state,"chosen_icons",chosenIcons);restoreSelection(state,"chosen_projects",chosenProjects);restoreSelection(state,"chosen_materials",chosenMaterials);materialSelectionId=state.getString("material_selection_id","");batchExportIds=state.getStringArrayList("batch_export_ids");ArrayList<String> queue=state.getStringArrayList("package_queue");if(queue!=null)packageQueue.addAll(queue);queueInstall=state.getBoolean("queue_install");pendingPackage=state.getString("pending_package");pendingVersion=state.getLong("pending_version");queueSuccess=state.getInt("queue_success");queueFailed=state.getInt("queue_failed");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
         workspace=new WorkspaceLayout(this);
-        workspace.onSettings(()->{if(!busy&&!picking)new SettingsDialog(this).show();});
+        workspace.onSettings(()->{if(!busy&&!picking)confirmEditorExit(()->new SettingsDialog(this).show());});
         setContentView(workspace);
         ViewCompat.setOnApplyWindowInsetsListener(workspace,(v,insets)->{
             androidx.core.graphics.Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -193,7 +195,7 @@ public class MainActivity extends AppCompatActivity {
         editorStatus=text("",14);
 
         panel=workspace.page(3);section("合成参数");compositionSummary=text("",16);
-        scaleButton=button(getString(R.string.reload),()->{closeComposition();loadComposition();});
+        scaleButton=button(getString(R.string.reload),()->confirmEditorExit(()->{closeComposition();loadComposition();}));
         compositionHost=new LinearLayout(this);compositionHost.setOrientation(LinearLayout.VERTICAL);panel.addView(compositionHost);
 
         panel=workspace.page(4);section("应用映射");materialSummary=text("",14);
@@ -224,6 +226,7 @@ public class MainActivity extends AppCompatActivity {
         storageButton=button("存储管理",this::showStorage);
         showSettingsTab(false);
         panel=workspace.page(0);refreshButton=dashboard.refresh;refreshButton.setOnClickListener(v->{if(!busy&&!picking)refresh();});
+        workspace.setNavigationGuard(index->{if(bypassNavigationGuard)return true;if(workspace.selected()==3&&index!=3&&compositionEditor!=null&&compositionEditor.hasUnsavedChanges()){confirmEditorExit(()->{bypassNavigationGuard=true;try{workspace.select(index);}finally{bypassNavigationGuard=false;}});return false;}return true;});
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
         busy=MUTATION.get();picking=pendingPackage!=null;workspace.select(state==null?0:state.getInt("workspace_page",0));refresh();if(busy)lifecycleHandler.postDelayed(waitForMutation,250);
     }
@@ -711,7 +714,36 @@ public class MainActivity extends AppCompatActivity {
     private void export(){try{picking=true;refresh();exportPicker.launch(exporter.createExportIntent("IconomorphPack-"+packs.getGeneratedVersionCode()+".apk"));}catch(Exception e){picking=false;refresh();append("导出失败："+e.getMessage());}}
     private interface Job{String run()throws Exception;}
     private void runTask(Job job,boolean installAfter){runTask(job,installAfter,null);}
-    private void runTask(Job job,boolean installAfter,Runnable after){if(busy||picking||!MUTATION.compareAndSet(false,true))return;busy=true;refresh();WORKER.execute(()->{String result;boolean ok=false;try{result=job.run();ok=true;}catch(Exception e){android.util.Log.e("Iconomorph","Operation failed: "+e.getClass().getSimpleName());result="操作失败："+e.getMessage();}finally{MUTATION.set(false);}final String message=result;final boolean success=ok;runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;append(message);refresh();if(success&&installAfter){pendingInstall=true;maybeInstall();}else if(success&&after!=null){if(resumed)after.run();else deferredAction=after;}});});}
+    private void runTask(Job job,boolean installAfter,Runnable after)
+    {
+        if(busy||picking||!MUTATION.compareAndSet(false,true))return;
+        busy=true;taskMessage="正在准备任务…";refresh();
+        WORKER.execute(()->{
+            String result;boolean ok=false;
+            try{result=job.run();ok=true;}
+            catch(Exception e){
+                android.util.Log.e("Iconomorph","Operation failed",e);
+                result="操作失败："+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());
+            }finally{MUTATION.set(false);}
+            final String message=result;final boolean success=ok;
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing())return;
+                busy=false;taskMessage="";append(message);refresh();
+                Runnable completion=()->{
+                    if(!success){showTaskError("操作失败",message);return;}
+                    if(installAfter){pendingInstall=true;maybeInstall();}
+                    else if(after!=null)after.run();
+                    else Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+                };
+                if(resumed)completion.run();else deferredAction=completion;
+            });
+        });
+    }
+    private void showTaskError(String title,String message)
+    {
+        if(isFinishing()||isDestroyed())return;
+        new AlertDialog.Builder(this).setTitle(title).setMessage(message==null?"未知错误":message).setPositiveButton("关闭",null).show();
+    }
     private void maybeInstall()
     {
         if(!resumed||!pendingInstall||isFinishing()||isDestroyed())return;
@@ -721,7 +753,7 @@ public class MainActivity extends AppCompatActivity {
                 .setMessage("未生成的图标将保留原生表现（取决于启动器）。是否安装当前图标包？")
                 .setNegativeButton("取消",null).setPositiveButton("安装",(d,w)->install()).show();
     }
-    private void postLog(String s){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())append(s);});}
+    private void postLog(String s){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){append(s);if(busy){taskMessage=s;workspace.showTask(true,taskMessage);}}});}
     private void append(String s){if(editorStatus!=null)editorStatus.setText(String.valueOf(s));if(log!=null){log.append(String.valueOf(s)+"\n");if(log.length()>16000)log.setText(log.getText().subSequence(log.length()-12000,log.length()));}}
     private String format(long bytes){return bytes>=1048576?String.format(Locale.ROOT,"%.2f MB",bytes/1048576.0):bytes>=1024?String.format(Locale.ROOT,"%.2f KB",bytes/1024.0):bytes+" B";}
     private void refresh(){refresh(true);}
@@ -736,6 +768,7 @@ public class MainActivity extends AppCompatActivity {
         iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);storageButton.setEnabled(enabled);
         selectionButtons();refreshButton.setEnabled(enabled);projectSettingsButton.setEnabled(enabled&&project!=null);
         progress.setVisibility(busy?View.VISIBLE:View.GONE);
+        workspace.showTask(busy,taskMessage);
     }
     private void requestStatus(ThemeStore.Theme active)
     {
@@ -754,6 +787,17 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void confirmEditorExit(Runnable action)
+    {
+        CompositionDialog editor=compositionEditor;
+        if(editor==null||!editor.hasUnsavedChanges()){action.run();return;}
+        if(leavePromptOpen)return;
+        leavePromptOpen=true;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("合成参数尚未保存").setMessage("保存修改后继续，或放弃本次修改。")
+            .setNegativeButton("取消",null).setNeutralButton("放弃",(d,w)->{closeComposition();action.run();})
+            .setPositiveButton("保存并继续",(d,w)->{try{editor.saveChanges();action.run();}catch(RuntimeException e){showTaskError("保存失败",e.getMessage());}}).create();
+        dialog.setOnDismissListener(d->leavePromptOpen=false);dialog.show();
+    }
     private void closeComposition()
     {
         if(compositionEditor!=null)compositionEditor.close();

@@ -30,7 +30,10 @@ final class WorkspaceLayout extends LinearLayout
     private final MaterialButton[] editorTabs=new MaterialButton[3];
     private final LinearLayout editorNavigation;
     private int lastEditorPage=2;
-    private final TextView pageTitle,pageSubtitle;
+    private final TextView pageTitle,pageSubtitle,taskMessage;
+    private final LinearLayout taskBar;
+    private java.util.function.IntPredicate navigationGuard;
+    void setNavigationGuard(java.util.function.IntPredicate guard){navigationGuard=guard;}
     private int selected;
     private boolean wide;
     private java.util.function.IntConsumer pageListener;
@@ -74,6 +77,12 @@ final class WorkspaceLayout extends LinearLayout
         heading.setPadding(dp(24),dp(16),dp(24),dp(12));
         heading.addView(pageTitle);heading.addView(pageSubtitle);
         body.addView(heading);
+        taskBar=new LinearLayout(context);taskBar.setOrientation(VERTICAL);taskBar.setPadding(dp(20),dp(6),dp(20),dp(8));
+        taskBar.setBackgroundColor(color(com.google.android.material.R.attr.colorSecondaryContainer));
+        taskMessage=label("",13);taskMessage.setTextColor(color(com.google.android.material.R.attr.colorOnSecondaryContainer));
+        taskMessage.setMaxLines(2);taskMessage.setEllipsize(android.text.TextUtils.TruncateAt.END);taskBar.addView(taskMessage);
+        ProgressBar taskProgress=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);taskProgress.setIndeterminate(true);
+        taskBar.addView(taskProgress,new LayoutParams(-1,dp(6)));taskBar.setVisibility(View.GONE);body.addView(taskBar);
         editorNavigation=new LinearLayout(context);editorNavigation.setPadding(dp(16),0,dp(16),dp(8));
         for(int i=0;i<editorTabs.length;i++){
             final int page=i+2;
@@ -112,6 +121,7 @@ final class WorkspaceLayout extends LinearLayout
     {
         if(index<0||index>=pages.length)return;
         if(selected==index&&scroll.getChildCount()>0)return;
+        if(navigationGuard!=null&&!navigationGuard.test(index))return;
         selected=index;
         boolean editor=index>=2&&index<=4;
         if(editor)lastEditorPage=index;
@@ -136,6 +146,12 @@ final class WorkspaceLayout extends LinearLayout
             tabs[i].setTextColor(tint);tabs[i].setIconTint(ColorStateList.valueOf(tint));
         }
         if(pageListener!=null)pageListener.accept(index);
+    }
+
+    void showTask(boolean running,String message)
+    {
+        taskBar.setVisibility(running?View.VISIBLE:View.GONE);
+        if(running)taskMessage.setText(message==null||message.isEmpty()?"正在处理…":message);
     }
 
     void arrange()

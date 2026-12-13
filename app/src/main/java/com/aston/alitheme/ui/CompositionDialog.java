@@ -169,7 +169,7 @@ final class CompositionDialog
         });
         com.google.android.material.button.MaterialButton save=new com.google.android.material.button.MaterialButton(activity);
         save.setText(R.string.save_composition);
-        save.setOnClickListener(v->{config.saveComposition(value(),(scale.getProgress()+10)/100f);savedState=snapshot().encode();updateEditState();saved.run();});
+        save.setOnClickListener(v->saveChanges());
         actions.addView(reset,new LinearLayout.LayoutParams(0,-2,1));
         actions.addView(save,new LinearLayout.LayoutParams(0,-2,1));
         content.addView(actions);
@@ -417,6 +417,16 @@ final class CompositionDialog
             button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color(selected?com.google.android.material.R.attr.colorPrimaryContainer:com.google.android.material.R.attr.colorSurface)));
             button.setTextColor(color(selected?com.google.android.material.R.attr.colorOnPrimaryContainer:com.google.android.material.R.attr.colorOnSurface));
         }
+    }
+    boolean hasUnsavedChanges()
+    {
+        return !closed&&ready&&savedState!=null&&!savedState.equals(snapshot().encode());
+    }
+    void saveChanges()
+    {
+        if(closed||!ready)return;
+        new IconConfig(activity,theme).saveComposition(value(),(scale.getProgress()+10)/100f);
+        savedState=snapshot().encode();updateEditState();saved.run();
     }
     private void updateEditState()
     {
