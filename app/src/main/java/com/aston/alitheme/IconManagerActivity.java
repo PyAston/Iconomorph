@@ -40,7 +40,7 @@ public class IconManagerActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state){super.onCreate(state);ThemeStore.Theme selected=new ThemeStore(this).active();if(selected==null){finish();return;}selectedTheme=selected;theme=new ThemeResources(selected);config=new IconConfig(this,selected);generator=new IconGenerator(this,selected);
         LinearLayout root=column();root.setPadding(dp(16),dp(16),dp(16),dp(16));setContentView(root);
         ViewCompat.setOnApplyWindowInsetsListener(root,(v,i)->{androidx.core.graphics.Insets b=i.getInsets(WindowInsetsCompat.Type.systemBars());v.setPadding(b.left+dp(16),b.top+dp(16),b.right+dp(16),b.bottom+dp(16));return i;});
-        Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
+        Button back=button("返回");root.addView(back);back.setOnClickListener(v->onBackPressed());Button batch=button("批量设置当前筛选结果");root.addView(batch);batch.setOnClickListener(v->batchEdit());TextView header=label("应用图标管理 · "+selected.name,22);root.addView(header);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索名称 / 包名 / Activity");root.addView(search);filter=new Spinner(this);setOptions(filter,new String[]{"全部应用","原版专属","自动 / 强制合成","手动配置","保留原生"});root.addView(filter);count=label("",14);root.addView(count);
         ListView list=new ListView(this);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         all.addAll(new AppScanner(this).scan());all.removeIf(a->PackManager.isManagedPackage(a.packageName));
@@ -139,6 +139,20 @@ public class IconManagerActivity extends AppCompatActivity {
     }
     private void changed(){previewGeneration++;loadingPreviews.clear();failedPreviews.clear();previewTargets.clear();previews.evictAll();applyFilter();}
     private void error(Exception e){Toast.makeText(this,"操作失败："+e.getMessage(),Toast.LENGTH_LONG).show();}
+    private void batchEdit(){
+        if(importing||visible.isEmpty())return;
+        List<AppScanner.AppEntry> targets=new ArrayList<>(visible);
+        String[] choices={"恢复默认配置","强制合成","保留原生"};
+        new AlertDialog.Builder(this).setTitle("批量设置 "+targets.size()+" 个启动入口").setItems(choices,(d,w)->{
+            new AlertDialog.Builder(this).setMessage("确认对当前筛选结果执行："+choices[w]).setNegativeButton("取消",null).setPositiveButton("确认",(a,b)->{
+                for(AppScanner.AppEntry entry:targets){
+                    if(w==0)config.reset(entry);
+                    else config.save(entry,w==1?IconConfig.GENERATED:IconConfig.ORIGINAL,null,config.getScale(entry),config.hasScaleOverride(entry));
+                }
+                changed();
+            }).show();
+        }).setNegativeButton("取消",null).show();
+    }
     private void edit(AppScanner.AppEntry app){
         if(importing)return;ScrollView scroll=new ScrollView(this);LinearLayout content=column();content.setPadding(dp(18),dp(8),dp(18),dp(8));scroll.addView(content);content.addView(label(app.packageName+"\n"+app.activityName,12));
         LinearLayout images=new LinearLayout(this);images.setGravity(android.view.Gravity.CENTER);ImageView orig=new ImageView(this),finalIcon=new ImageView(this);for(ImageView image:new ImageView[]{orig,finalIcon}){image.setScaleType(ImageView.ScaleType.FIT_CENTER);images.addView(image,new LinearLayout.LayoutParams(dp(112),dp(112)));}content.addView(label("原生图标  /  生成预览",14));content.addView(images);Bitmap original=new IconExtractor(this).extract(app,192);orig.setImageBitmap(original);
@@ -153,6 +167,10 @@ public class IconManagerActivity extends AppCompatActivity {
         inherit.setOnCheckedChangeListener((v,checked)->{overrideScale[0]=!checked;if(checked)scale.setProgress(Math.round(config.getDefaultScale()*100)-10);preview.run();});
         mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){preview.run();}public void onNothingSelected(AdapterView<?> p){}});scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean from){preview.run();}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         choose.setOnClickListener(v->chooseMaterial(name->{chosen[0]=name;selected.setText(name);preview.run();}));
+        Button alias=button("设置该包名的自动匹配规则");content.addView(alias);
+        alias.setOnClickListener(v->chooseMaterial(name->{config.setAlias(app.packageName,name);changed();preview.run();Toast.makeText(this,"自动匹配规则已保存",Toast.LENGTH_SHORT).show();}));
+        Button clearAlias=button("删除该包名的自定义规则");content.addView(clearAlias);
+        clearAlias.setOnClickListener(v->{config.setAlias(app.packageName,null);changed();preview.run();});
         Button custom=button("导入自定义 PNG（立即保存）");content.addView(custom);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(app.name).setView(scroll).setNegativeButton("取消",null).setNeutralButton("恢复默认",(d,w)->{config.reset(app);changed();}).setPositiveButton("保存",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{int m=mode.getSelectedItemPosition();if(m==IconConfig.THEME&&!theme.contains(chosen[0])){Toast.makeText(this,"请选择主题素材",Toast.LENGTH_SHORT).show();return;}if(m==IconConfig.CUSTOM&&(config.customFile(app)==null||!config.customFile(app).isFile())){Toast.makeText(this,"请先导入 PNG",Toast.LENGTH_SHORT).show();return;}config.save(app,m,chosen[0],(scale.getProgress()+10)/100f,overrideScale[0]);changed();dialog.dismiss();}));

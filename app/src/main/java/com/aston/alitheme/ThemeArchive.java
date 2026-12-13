@@ -1,0 +1,111 @@
+package com.aston.alitheme;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import java.io.*;
+import java.util.*;
+import java.util.zip.*;
+import org.json.JSONObject;
+
+/** Portable theme data only: never includes signing keys or generated APKs. */
+final class ThemeArchive
+{
+    private final Context context;
+    ThemeArchive(Context context){this.context=context.getApplicationContext();}
+
+    void backup(ThemeStore.Theme theme,Uri uri)throws Exception
+    {
+        JSONObject metadata=new JSONObject();
+        metadata.put("format",1);metadata.put("name",theme.name);
+        JSONObject settings=new JSONObject();
+        for(Map.Entry<String,?> e:context.getSharedPreferences("icon_config_"+theme.id,0).getAll().entrySet())
+            settings.put(e.getKey(),e.getValue());
+        metadata.put("settings",settings);
+        try(OutputStream raw=context.getContentResolver().openOutputStream(uri,"wt")){
+            if(raw==null)throw new IOException("无法写入备份");
+            try(ZipOutputStream zip=new ZipOutputStream(raw)){
+                zip.putNextEntry(new ZipEntry("theme.json"));
+                zip.write(metadata.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();
+                writeFiles(zip,theme.icons(),"icons/");
+                writeFiles(zip,theme.custom(),"custom/");
+            }
+        }
+    }
+
+    private void writeFiles(ZipOutputStream zip,File dir,String prefix)throws IOException
+    {
+        File[] files=dir.listFiles();if(files==null)return;
+        for(File file:files){
+            if(!file.isFile()||java.nio.file.Files.isSymbolicLink(file.toPath())||!file.getName().toLowerCase(Locale.ROOT).endsWith(".png"))continue;
+            zip.putNextEntry(new ZipEntry(prefix+file.getName()));
+            try(InputStream in=new FileInputStream(file)){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)zip.write(buffer,0,n);}
+            zip.closeEntry();
+        }
+    }
+
+    ThemeStore.Theme restore(Uri uri)throws Exception
+    {
+        File root=new File(context.getFilesDir(),"UserThemes");
+        if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建主题目录");
+        String id=UUID.randomUUID().toString();
+        File stage=new File(root,"tmp-"+id),dest=new File(root,id);
+        File icons=new File(stage,"icons"),custom=new File(stage,"custom");
+        if(!icons.mkdirs()||!custom.mkdirs())throw new IOException("无法创建恢复目录");
+        boolean done=false;
+        JSONObject metadata=null;
+        Set<String> seen=new HashSet<>();
+        long total=0;int count=0;
+        try{
+            try(InputStream raw=context.getContentResolver().openInputStream(uri)){
+                if(raw==null)throw new IOException("无法读取备份");
+                try(ZipInputStream zip=new ZipInputStream(raw)){
+                    ZipEntry entry;byte[] buffer=new byte[8192];
+                    while((entry=zip.getNextEntry())!=null){
+                        String path=entry.getName();
+                        if(++count>6001||!seen.add(path.toLowerCase(Locale.ROOT)))throw new IOException("重复条目或数量超限");
+                        if(entry.isDirectory())continue;
+                        boolean meta=path.equals("theme.json");
+                        if(!meta&&!path.matches("(icons|custom)/[A-Za-z0-9_.#$-]+[.][pP][nN][gG]"))throw new IOException("无效备份条目");
+                        if(path.length()>210)throw new IOException("文件名过长");
+                        if(path.startsWith("custom/")&&!path.matches("custom/[a-f0-9]{64}[.]png"))throw new IOException("无效自定义素材");
+                        File target=meta?new File(stage,"theme.json"):new File(stage,path);
+                        long size=0;int n;
+                        try(OutputStream out=new FileOutputStream(target)){
+                            while((n=zip.read(buffer))!=-1){size+=n;total+=n;if(size>8L*1024*1024||total>128L*1024*1024)throw new IOException("备份大小超限");out.write(buffer,0,n);}
+                        }
+                        if(meta)metadata=new JSONObject(new String(java.nio.file.Files.readAllBytes(target.toPath()),java.nio.charset.StandardCharsets.UTF_8));
+                        else ThemeStore.checkImage(target);
+                    }
+                }
+            }
+            if(metadata==null||metadata.getInt("format")!=1||!seen.contains("icons/icon_pattern.png")||!seen.contains("icons/icon_mask.png"))throw new IOException("不完整或不支持的备份");
+            String name=metadata.getString("name").trim();if(name.isEmpty()||name.length()>100)throw new IOException("无效主题名称");
+            JSONObject settings=metadata.getJSONObject("settings");
+            SharedPreferences.Editor editor=context.getSharedPreferences("icon_config_"+id,0).edit();
+            Iterator<String> keys=settings.keys();
+            while(keys.hasNext()){
+                String key=keys.next();Object value=settings.get(key);
+                if(key.equals("default_scale")||key.endsWith("}_scale")){
+                    if(!(value instanceof Number))throw new IOException("无效缩放配置");
+                    float scale=((Number)value).floatValue();if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IOException("缩放超限");editor.putFloat(key,scale);
+                }else if(key.endsWith("}_mode")||key.matches("render_(size|x|y|rotation|opacity)")){
+                    if(!(value instanceof Number))throw new IOException("无效数值配置");
+                    int v=((Number)value).intValue();if(key.endsWith("}_mode")&&(v<0||v>4))throw new IOException("无效模式");editor.putInt(key,v);
+                }else if(key.matches("render_(pattern|mask|border)")){
+                    if(!(value instanceof Boolean))throw new IOException("无效图层配置");editor.putBoolean(key,(Boolean)value);
+                }else if(key.endsWith("}_icon")||key.startsWith("alias_")){
+                    if(!(value instanceof String))throw new IOException("无效匹配配置");editor.putString(key,(String)value);
+                }
+            }
+            new File(stage,"theme.json").delete();
+            if(!stage.renameTo(dest)||!editor.commit())throw new IOException("恢复失败");
+            if(!context.getSharedPreferences("user_themes",0).edit().putString("name_"+id,name).putString("active",id).commit())throw new IOException("保存主题失败");
+            done=true;
+            return new ThemeStore.Theme(id,name,dest);
+        }finally{
+            ThemeStore.deleteTree(stage);
+            if(!done){ThemeStore.deleteTree(dest);context.deleteSharedPreferences("icon_config_"+id);}
+        }
+    }
+}

@@ -31,7 +31,7 @@ public final class ThemeStore {
         List<Theme> result = new ArrayList<>();
         File[] dirs = root.listFiles();
         if (dirs != null) for (File dir : dirs) {
-            if (!dir.isDirectory() || !dir.getName().matches("[a-f0-9-]{36}") || !new File(dir,"icons").isDirectory()) continue;
+            if (!dir.isDirectory() || !dir.getName().matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}") || !new File(dir,"icons").isDirectory()) continue;
             String name = prefs.getString("name_" + dir.getName(), null);
             if (name != null) result.add(new Theme(dir.getName(),name,dir));
         }
@@ -100,7 +100,6 @@ public final class ThemeStore {
         File staging=new File(root,"tmp-"+id),icons=new File(staging,"icons");
         if(!icons.mkdirs())throw new IOException("无法创建导入目录");
         try {
-            android.provider.DocumentsContract.getTreeDocumentId(uri);
             String documentId=android.provider.DocumentsContract.getTreeDocumentId(uri);
             long[] limits={0,0};
             Set<String> names=new HashSet<>();
@@ -142,6 +141,24 @@ public final class ThemeStore {
         }
     }
 
+    public Theme createTemplate(String name)throws IOException {
+        if(!root.isDirectory()&&!root.mkdirs())throw new IOException("无法创建主题目录");
+        String id=UUID.randomUUID().toString();
+        File staging=new File(root,"tmp-"+id),icons=new File(staging,"icons"),dest=new File(root,id);
+        if(!icons.mkdirs())throw new IOException("无法创建模板");
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(192,192,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);
+            android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(0xffdce3ed);canvas.drawRoundRect(0,0,192,192,42,42,paint);
+            try(OutputStream out=new FileOutputStream(new File(icons,"icon_pattern.png"))){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG 编码失败");}
+            bitmap.eraseColor(0);paint.setColor(0xffffffff);canvas.drawRoundRect(0,0,192,192,42,42,paint);
+            try(OutputStream out=new FileOutputStream(new File(icons,"icon_mask.png"))){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG 编码失败");}
+            if(!staging.renameTo(dest))throw new IOException("保存模板失败");
+            prefs.edit().putString("name_"+id,name).putString("active",id).apply();
+            return new Theme(id,name,dest);
+        }finally{bitmap.recycle();deleteTree(staging);}
+    }
     public void rename(Theme theme,String name)throws IOException {
         if(name==null||name.trim().isEmpty()||name.trim().length()>100)throw new IOException("请输入有效主题名称");
         prefs.edit().putString("name_"+theme.id,name.trim()).apply();
@@ -190,6 +207,8 @@ public final class ThemeStore {
         prefs.edit().remove("name_"+theme.id).apply();
         if (theme.id.equals(prefs.getString("active",""))) prefs.edit().remove("active").apply();
         context.deleteSharedPreferences("icon_config_"+theme.id);
+        deleteTree(new File(new File(context.getFilesDir(),"GeneratedPacks"),theme.id));
+        context.deleteSharedPreferences("pack_"+theme.id);
     }
     static void deleteTree(File file) throws IOException {
         if (java.nio.file.Files.isSymbolicLink(file.toPath())) { java.nio.file.Files.deleteIfExists(file.toPath()); return; }

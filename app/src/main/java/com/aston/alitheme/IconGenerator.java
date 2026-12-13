@@ -16,12 +16,16 @@ public class IconGenerator {
         if(mode==IconConfig.ORIGINAL)return extractor.extract(app,config.getComposition().size);
         if(mode==IconConfig.CUSTOM){Bitmap b=ThemeResources.decode(config.customFile(app));if(b==null)throw new IllegalStateException("自定义图片不存在");return b;}
         if(mode==IconConfig.THEME){Bitmap b=theme.getBitmap(name);if(b==null)throw new IllegalStateException("指定主题素材不存在");return b;}
-        if(mode==IconConfig.AUTO){String match=matcher.match(app);if(match!=null){Bitmap b=theme.getBitmap(match);if(b!=null)return b;}}
+        if(mode==IconConfig.AUTO){String match=match(app);if(match!=null){Bitmap b=theme.getBitmap(match);if(b!=null)return b;}}
         CompositionSettings settings=config.getComposition();
         Bitmap original=extractor.extract(app,settings.size);if(original==null)return null;
         try{renderer.setComposition(settings);renderer.setScale(scale);return renderer.render(original);}finally{original.recycle();}
     }
-    public boolean isMatched(AppScanner.AppEntry a){int mode=config.getMode(a);return mode==IconConfig.THEME||(mode==IconConfig.AUTO&&matcher.hasMatch(a));}
-    public String getSourceName(AppScanner.AppEntry a){switch(config.getMode(a)){case IconConfig.ORIGINAL:return "原生图标（不加入映射）";case IconConfig.CUSTOM:return "自定义 PNG";case IconConfig.THEME:return config.getThemeIcon(a);case IconConfig.GENERATED:return "强制合成";default:String n=matcher.match(a);return n==null?"自动合成":n;}}
+    public boolean isMatched(AppScanner.AppEntry a){int mode=config.getMode(a);return mode==IconConfig.THEME||(mode==IconConfig.AUTO&&match(a)!=null);}
+    public String getSourceName(AppScanner.AppEntry a){switch(config.getMode(a)){case IconConfig.ORIGINAL:return "原生图标（不加入映射）";case IconConfig.CUSTOM:return "自定义 PNG";case IconConfig.THEME:return config.getThemeIcon(a);case IconConfig.GENERATED:return "强制合成";default:String n=match(a);return n==null?"自动合成":n;}}
+    private String match(AppScanner.AppEntry app){
+        String alias=config.getAlias(app.packageName);
+        return alias!=null&&theme.contains(alias)?alias:matcher.match(app);
+    }
     public void release(){renderer.release();}
 }

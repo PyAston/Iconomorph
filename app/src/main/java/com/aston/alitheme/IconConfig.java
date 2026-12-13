@@ -37,6 +37,13 @@ public class IconConfig {
                 .putFloat("default_scale",scale).apply();
     }
 
+    public void setAlias(String packageName,String material){
+        SharedPreferences.Editor editor=prefs.edit();
+        if(material==null||material.isEmpty())editor.remove("alias_"+packageName);
+        else editor.putString("alias_"+packageName,material);
+        editor.apply();
+    }
+    public String getAlias(String packageName){return prefs.getString("alias_"+packageName,null);}
     public boolean hasScaleOverride(AppScanner.AppEntry a){return prefs.contains(key(a,"scale"));}
     public void save(AppScanner.AppEntry a,int mode,String icon,float scale,boolean overrideScale){
         if(mode<AUTO||mode>CUSTOM||!Float.isFinite(scale)||scale<0.1f||scale>2f) throw new IllegalArgumentException("Invalid icon config");
