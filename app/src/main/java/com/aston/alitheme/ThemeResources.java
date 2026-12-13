@@ -1,0 +1,38 @@
+package com.aston.alitheme;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.io.File;
+import java.util.*;
+
+public class ThemeResources {
+    private final Map<String,File> files=new HashMap<>();
+    private final ThemeStore.Theme theme;
+    public ThemeResources(Context context) { this(new ThemeStore(context).active()); }
+    public ThemeResources(ThemeStore.Theme theme) {
+        this.theme=theme;
+        File[] list=theme==null?null:theme.icons().listFiles();
+        if(list!=null) for(File f:list) if(f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".png")) files.put(f.getName().toLowerCase(Locale.ROOT),f);
+    }
+    public ThemeStore.Theme getTheme(){return theme;}
+    public boolean contains(String name){return name!=null && files.containsKey(name.toLowerCase(Locale.ROOT));}
+    public Bitmap getBitmap(String name){File f=name==null?null:files.get(name.toLowerCase(Locale.ROOT));return decode(f);}
+    static Bitmap decode(File f){
+        if(f==null || !f.isFile()) return null;
+        BitmapFactory.Options opts=new BitmapFactory.Options();opts.inPreferredConfig=Bitmap.Config.ARGB_8888;opts.inScaled=false;
+        return BitmapFactory.decodeFile(f.getAbsolutePath(),opts);
+    }
+    public Bitmap getPattern(){return getBitmap("icon_pattern.png");}
+    public Bitmap getMask(){return getBitmap("icon_mask.png");}
+    public Bitmap getBorder(){return getBitmap("icon_border.png");}
+    public int getCount(){return files.size();}
+    public List<String> getIconNames(){
+        List<String> result=new ArrayList<>();
+        for(Map.Entry<String,File> e:files.entrySet()){
+            String n=e.getKey();
+            if(n.startsWith("status_bar_") || n.equals("icon_pattern.png") || n.equals("icon_mask.png") || n.equals("icon_border.png") || n.equals("com.miui.home.clear_bg.png")) continue;
+            result.add(e.getValue().getName());
+        }
+        result.sort(String.CASE_INSENSITIVE_ORDER);return result;
+    }
+}

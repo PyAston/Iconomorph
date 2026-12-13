@@ -1,0 +1,42 @@
+package com.aston.alitheme;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import java.io.*;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
+
+public class IconConfig {
+    public static final int AUTO=0,THEME=1,GENERATED=2,ORIGINAL=3,CUSTOM=4;
+    private final SharedPreferences prefs;
+    private final ThemeStore.Theme theme;
+    private final Context context;
+    public IconConfig(Context context){this(context,new ThemeStore(context).active());}
+    public IconConfig(Context context,ThemeStore.Theme theme){this.context=context.getApplicationContext();this.theme=theme;prefs=context.getSharedPreferences("icon_config_"+(theme==null?"none":theme.id),Context.MODE_PRIVATE);}
+    private String key(AppScanner.AppEntry a,String s){return a.getComponent()+"_"+s;}
+    public int getMode(AppScanner.AppEntry a){return prefs.getInt(key(a,"mode"),AUTO);}
+    public String getThemeIcon(AppScanner.AppEntry a){return prefs.getString(key(a,"icon"),null);}
+    public float getScale(AppScanner.AppEntry a){return prefs.getFloat(key(a,"scale"),0.5f);}
+    public void save(AppScanner.AppEntry a,int mode,String icon,float scale){
+        if(mode<AUTO||mode>CUSTOM||!Float.isFinite(scale)||scale<0.1f||scale>2f) throw new IllegalArgumentException("Invalid icon config");
+        prefs.edit().putInt(key(a,"mode"),mode).putString(key(a,"icon"),icon).putFloat(key(a,"scale"),scale).apply();
+    }
+    public void reset(AppScanner.AppEntry a){prefs.edit().remove(key(a,"mode")).remove(key(a,"icon")).remove(key(a,"scale")).apply();}
+    public String getModeName(AppScanner.AppEntry a){return new String[]{"自动匹配","手动指定","强制合成","保留原生","自定义 PNG"}[Math.max(0,Math.min(4,getMode(a)))];}
+    private String digest(String key){try{byte[] bytes=MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));StringBuilder b=new StringBuilder();for(byte x:bytes)b.append(String.format(java.util.Locale.ROOT,"%02x",x&255));return b.toString();}catch(Exception e){throw new IllegalStateException(e);}}
+    public File customFile(AppScanner.AppEntry a){return theme==null?null:new File(theme.custom(),digest(a.getComponent())+".png");}
+    public void importCustom(AppScanner.AppEntry a,Uri uri) throws IOException {
+        File dest=customFile(a);if(dest==null)throw new IOException("请先导入主题");
+        File dir=dest.getParentFile();if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("无法创建自定义目录");
+        File tmp=File.createTempFile("import-",".tmp",dir);
+        try {
+            try(InputStream in=context.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
+                if(in==null)throw new IOException("无法读取图片");byte[] buf=new byte[8192];int n;long size=0;
+                while((n=in.read(buf))!=-1){size+=n;if(size>8*1024*1024)throw new IOException("PNG 超过 8 MB");out.write(buf,0,n);}
+            }
+            ThemeStore.checkImage(tmp);
+            if(!tmp.renameTo(dest))throw new IOException("无法保存自定义图片");
+            save(a,CUSTOM,null,getScale(a));
+        }finally{tmp.delete();}
+    }
+}
