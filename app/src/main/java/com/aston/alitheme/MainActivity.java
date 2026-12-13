@@ -22,25 +22,27 @@ public class MainActivity extends AppCompatActivity {
     private ThemeStore themes; // reusable icon sets (legacy storage retained)
     private CompleteThemeStore projects;
     private LinearLayout projectList,themeSettings,iconSettings;
-    private Button projectSettingsButton,iconZipButton;
+    private Button projectSettingsButton;
     private TextView projectSettingsSummary;
     private boolean iconSettingsSelected;
+    private boolean exportLibraryApks;
+    private Button storageButton;
     private PackManager packs;
     private ApkInstaller installer;
     private ApkExporter exporter;
     private TextView status,log;
     private LinearLayout panel;
     private WorkspaceLayout workspace;
-    private TextView themeSummary,iconSummary,compositionSummary,materialSummary,packSummary;
+    private TextView iconSummary,compositionSummary,materialSummary,packSummary;
     private Button dashboardBuild;
-    private CatalogView themeCatalog,editorCatalog,materialCatalog,packCatalog;
+    private CatalogView editorCatalog,materialCatalog;
     private Button editorInstall,editorExport,editorPark;
     private TextView editorStatus;
     private LinearLayout compositionHost;
     private CompositionDialog compositionEditor;
     private String editorThemeId;
     private ProgressBar progress;
-    private Button assetsButton,backupButton,restoreButton,templateButton,folderButton,renameButton,copyButton,importButton,deleteButton,iconsButton,scaleButton,buildButton,installButton,exportButton,clearButton,uninstallButton,parkButton,refreshButton;
+    private Button assetsButton,backupButton,restoreButton,templateButton,folderButton,renameButton,copyButton,importButton,deleteButton,iconsButton,scaleButton,uninstallButton,refreshButton;
     private boolean busy,picking,monitorRegistered,resumed,pendingInstall;
     private final BroadcastReceiver appChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){if(!busy&&!picking)refresh();}
@@ -53,6 +55,11 @@ public class MainActivity extends AppCompatActivity {
         picking=false;refresh();
         ThemeStore.Theme icon=themes.active();
         if(uri!=null&&icon!=null)runTask(()->{new ThemeArchive(this).backup(icon,uri);return "图标 ZIP 已导出";},false);
+    });
+    private final ActivityResultLauncher<String> libraryPicker=registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"),uri->{
+        picking=false;refresh();
+        boolean includeApks=exportLibraryApks;
+        if(uri!=null)runTask(()->"批量导出完成："+new StorageManager(this).exportIconLibrary(uri,includeApks,this::postLog)+" 套图标",false,()->showStorage());
     });
     private String materialTarget,materialThemeId;
     private final ActivityResultLauncher<String[]> materialPicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
@@ -82,7 +89,7 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<Intent> exportPicker=registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),result->{picking=false;refresh();if(result.getResultCode()==RESULT_OK&&result.getData()!=null&&result.getData().getData()!=null){Uri uri=result.getData().getData();runTask(()->{long bytes=exporter.export(packs.getGeneratedApk(),uri);return "已导出："+format(bytes);},false);}});
     @Override protected void onCreate(Bundle state){
         SettingsDialog.applyAppearance(this);
-        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
+        super.onCreate(state);if(state!=null){materialTarget=state.getString("material_target");materialThemeId=state.getString("material_theme_id");exportLibraryApks=state.getBoolean("export_library_apks");}themes=new ThemeStore(this);projects=new CompleteThemeStore(this);packs=new PackManager(this);installer=new ApkInstaller(this);exporter=new ApkExporter(this);
         workspace=new WorkspaceLayout(this);
         workspace.onSettings(()->{if(!busy&&!picking)new SettingsDialog(this).show();});
         setContentView(workspace);
@@ -95,7 +102,6 @@ public class MainActivity extends AppCompatActivity {
         status=text("",16);status.setTextIsSelectable(true);
         dashboardBuild=button("前往图标管理",()->workspace.select(2));
         button(getString(R.string.go_themes),()->workspace.select(1));
-        button(getString(R.string.go_apps),()->workspace.select(2));
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);panel.addView(progress);
         section(getString(R.string.logs));log=text("",14);log.setTextIsSelectable(true);
@@ -155,7 +161,8 @@ public class MainActivity extends AppCompatActivity {
         button("图标构建与预览偏好",this::configureIconPreferences);
         button("编辑合成参数",()->workspace.select(3));
         button("管理应用映射与素材",()->workspace.select(4));
-        clearButton=button("清理生成数据",()->new AlertDialog.Builder(this).setTitle("清理生成数据").setMessage("删除生成的 APK 和缓存，保留图标素材、主题、配置、签名密钥及已安装图标包。").setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->runTask(()->"已释放："+format(packs.clearCache()),false)).show());
+        section("存储与备份");
+        storageButton=button("存储管理",this::showStorage);
         showSettingsTab(false);
         panel=workspace.page(0);refreshButton=button(getString(R.string.refresh),this::refresh);
         workspace.onPageChanged(index->{if(index==3)loadComposition();else closeComposition();refreshCatalogs();});
@@ -178,7 +185,7 @@ public class MainActivity extends AppCompatActivity {
         catch(Exception e){picking=false;materialTarget=null;materialThemeId=null;refresh();append(e.getMessage());}
     }
     @Override protected void onSaveInstanceState(Bundle state){
-        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
+        super.onSaveInstanceState(state);state.putString("material_target",materialTarget);state.putString("material_theme_id",materialThemeId);state.putBoolean("export_library_apks",exportLibraryApks);if(workspace!=null)state.putInt("workspace_page",workspace.selected());
     }
     private void showDefaultScale()
     {
@@ -249,6 +256,60 @@ public class MainActivity extends AppCompatActivity {
     {
         iconSettingsSelected=icons;themeSettings.setVisibility(icons?View.GONE:View.VISIBLE);iconSettings.setVisibility(icons?View.VISIBLE:View.GONE);
     }
+    private void showStorage()
+    {
+        if(busy||picking||isFinishing()||isDestroyed())return;
+        final StorageManager.Report[] result={null};
+        runTask(()->{result[0]=new StorageManager(this).inspect();return "存储统计完成";},false,()->showStorageReport(result[0]));
+    }
+    private void showStorageReport(StorageManager.Report report)
+    {
+        if(report==null||isFinishing()||isDestroyed())return;
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(20),dp(8),dp(20),dp(12));
+        TextView headline=new TextView(this);headline.setText("已统计数据："+format(report.total())+"\n设备可用空间："+format(report.available)+"\n图标资源："+report.icons+" 套 · 主题："+report.projects+" 套 · 本地 APK："+report.generated+" 个");content.addView(headline);
+        String[] names={"原始 PNG 素材","自定义 PNG","其他素材目录数据","生成 APK","渲染缓存","临时文件及其他缓存","配置文件","旧版外部文件"};
+        long[] sizes={report.materials,report.custom,report.otherSources,report.apk,report.render,report.temp,report.config,report.legacy};
+        long total=Math.max(1,report.total());
+        for(int i=0;i<names.length;i++){
+            TextView row=new TextView(this);row.setText(names[i]+"："+format(sizes[i]));row.setPadding(0,dp(10),0,dp(2));content.addView(row);
+            ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)Math.round(1000.0*sizes[i]/total));content.addView(bar);
+        }
+        TextView note=new TextView(this);note.setText("\n统计不包含应用安装体积、已安装图标包或 Android Keystore。旧版外部文件仅统计，不自动删除。");content.addView(note);
+        ScrollView scroll=new ScrollView(this);scroll.addView(content);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("存储管理").setView(scroll).setNegativeButton("关闭",null).create();
+        String[] actions={"清理渲染缓存","清理生成 APK","清理临时文件及其他缓存","批量导出图标资源","刷新统计","查看存储路径"};
+        for(int i=0;i<actions.length;i++){
+            final int action=i;
+            Button button=new com.google.android.material.button.MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);button.setText(actions[i]);content.addView(button);
+            button.setOnClickListener(v->{dialog.dismiss();if(action<3)confirmStorageClear(action);else if(action==3)chooseLibraryExport();else if(action==4)showStorage();else showStoragePaths();});
+        }
+        dialog.show();
+    }
+    private void confirmStorageClear(int category)
+    {
+        String[] messages={"删除所有增量渲染缓存，下一次构建需要重新渲染。","删除本地生成 APK 和构建记录（保留版本号）。已安装 APK 不受影响。","删除临时文件及其他应用缓存，不删除渲染缓存或生成 APK。"};
+        new AlertDialog.Builder(this).setTitle("确认清理").setMessage(messages[category]+"\n原始素材、自定义图片、主题配置及签名密钥均保留。")
+            .setNegativeButton("取消",(d,w)->showStorage()).setPositiveButton("清理",(d,w)->runTask(()->"已释放："+format(new StorageManager(this).clear(category)),false,()->showStorage())).show();
+    }
+    private void chooseLibraryExport()
+    {
+        if(themes.list().isEmpty()){Toast.makeText(this,"没有可导出的图标资源",Toast.LENGTH_SHORT).show();return;}
+        new AlertDialog.Builder(this).setTitle("批量导出图标资源").setItems(new String[]{"全部图标素材及配置（ZIP）","素材及配置 + 已生成且验签通过的 APK"},(d,w)->{
+            exportLibraryApks=w==1;
+            new AlertDialog.Builder(this).setMessage("导出合集 ZIP。每套资源为独立 ZIP，可解压后单独导入；不包含主题项目或签名私钥。"+(exportLibraryApks?"\nAPK 为现有构建产物，不重新生成，可能不是最新版本。":""))
+                .setNegativeButton("取消",null).setPositiveButton("导出",(a,b)->{picking=true;refresh();try{libraryPicker.launch("Iconomorph-IconLibrary.zip");}catch(Exception e){picking=false;refresh();append(e.getMessage());}}).show();
+        }).setNegativeButton("取消",null).show();
+    }
+    private void showStoragePaths()
+    {
+        String paths="图标素材：\n"+new java.io.File(getFilesDir(),"UserThemes")+"\n\n生成 APK：\n"+new java.io.File(getFilesDir(),"GeneratedPacks")+"\n\n渲染缓存：\n"+new java.io.File(getCacheDir(),"RenderedIcons")+"\n\n配置文件：\n"+getApplicationInfo().dataDir+"/shared_prefs";
+        TextView text=new TextView(this);text.setText(paths);text.setTextIsSelectable(true);text.setPadding(dp(20),dp(12),dp(20),dp(12));
+        new AlertDialog.Builder(this).setTitle("存储路径").setView(text).setNeutralButton("复制",(d,w)->{
+            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Iconomorph paths",paths));
+        }).setPositiveButton("关闭",null).show();
+    }
+
     private void configureIconPreferences()
     {
         if(busy||picking)return;
@@ -376,7 +437,7 @@ public class MainActivity extends AppCompatActivity {
         if(busy)editorStatus.setText("处理中…");importButton.setEnabled(enabled);folderButton.setEnabled(enabled);
         templateButton.setEnabled(enabled);assetsButton.setEnabled(enabled&&active!=null);backupButton.setEnabled(enabled&&project!=null);restoreButton.setEnabled(enabled);
         renameButton.setEnabled(enabled&&project!=null);copyButton.setEnabled(enabled&&project!=null);deleteButton.setEnabled(enabled&&project!=null);
-        iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);clearButton.setEnabled(enabled);
+        iconsButton.setEnabled(enabled&&active!=null);scaleButton.setEnabled(enabled&&active!=null);storageButton.setEnabled(enabled);
         uninstallButton.setEnabled(enabled&&installed!=null);refreshButton.setEnabled(enabled);projectSettingsButton.setEnabled(enabled&&project!=null);
         progress.setVisibility(busy?View.VISIBLE:View.GONE);
     }
@@ -426,6 +487,11 @@ public class MainActivity extends AppCompatActivity {
                 ThemeResources resources=new ThemeResources(icon);
                 boolean generated=new java.io.File(new java.io.File(getFilesDir(),"GeneratedPacks/"+icon.id),"IconomorphPack.apk").isFile();
                 boolean stale=selected&&packs.needsBuild(icon);
+                if(installed&&generated){
+                    try{PackageInfo info=getPackageManager().getPackageInfo(PackManager.packageFor(icon),0);long version=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+                        int local=getSharedPreferences("pack_"+icon.id,0).getInt("version_code",0);if(local>version)stale=true;
+                    }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+                }
                 int state=installed?(stale?3:1):generated?4:2;
                 String label=state==3?"待更新":state==1?"已安装":state==4?"已生成":"未安装";
                 CatalogView.Item item=new CatalogView.Item(icon.id,icon.name,(selected?"当前 · ":"")+label,resources,resources.coverName(),()->{

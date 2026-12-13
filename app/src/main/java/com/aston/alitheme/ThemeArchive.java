@@ -27,12 +27,28 @@ final class ThemeArchive
         for(Map.Entry<String,?> e:context.getSharedPreferences("icon_config_"+theme.id,0).getAll().entrySet())
             settings.put(e.getKey(),e.getValue());
         metadata.put("settings",settings);
+        byte[] meta=metadata.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        validateArchiveSize(theme,meta.length);
         {
             try(ZipOutputStream zip=new ZipOutputStream(raw)){
                 zip.putNextEntry(new ZipEntry("theme.json"));
-                zip.write(metadata.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();
+                zip.write(meta);zip.closeEntry();
                 writeFiles(zip,theme.icons(),"icons/");
                 writeFiles(zip,theme.custom(),"custom/");
+            }
+        }
+    }
+
+    private void validateArchiveSize(ThemeStore.Theme theme,int metadataSize)throws IOException
+    {
+        long total=metadataSize;int count=1;
+        if(metadataSize>8*1024*1024)throw new IOException("配置文件超出备份限制");
+        for(File dir:new File[]{theme.icons(),theme.custom()}){
+            File[] files=dir.listFiles();if(files==null)continue;
+            for(File file:files){
+                if(!file.isFile()||java.nio.file.Files.isSymbolicLink(file.toPath())||!file.getName().toLowerCase(Locale.ROOT).endsWith(".png"))continue;
+                total+=file.length();count++;
+                if(file.length()>8L*1024*1024||total>128L*1024*1024||count>6001)throw new IOException("素材与自定义图片总量超出可恢复备份限制");
             }
         }
     }

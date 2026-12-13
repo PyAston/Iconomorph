@@ -81,5 +81,16 @@ public class PackManager {
     private File[] dirs(){File ext=context.getExternalFilesDir(null);return new File[]{outputDir,context.getCacheDir(),context.getExternalCacheDir(),ext==null?null:new File(ext,"OriginalIcons"),ext==null?null:new File(ext,"AliIcons"),ext==null?null:new File(ext,"IconPackBuild"),ext==null?null:new File(ext,"GeneratedPacks")};}
     private long size(File f){if(f==null||!f.exists())return 0;if(f.isFile())return f.length();long n=0;File[] children=f.listFiles();if(children!=null)for(File child:children)n+=size(child);return n;}
     public long getCacheSize(){long n=0;for(File f:dirs())n+=size(f);return n;}
+    public long clearGeneratedApks()throws IOException
+    {
+        synchronized(LOCK){
+            long before=StorageManager.size(outputDir);
+            ThemeStore.deleteTree(outputDir);
+            for(ThemeStore.Theme theme:themes.list())context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE).edit()
+                .remove("drawable_count").remove("mapping_count").remove("failed_count").remove("build_time")
+                .remove("theme_name").remove("theme_id").remove("scanned_components").remove("input_state").apply();
+            return Math.max(0,before-StorageManager.size(outputDir));
+        }
+    }
     public long clearCache()throws IOException{synchronized(LOCK){long before=getCacheSize();for(File f:dirs())if(f!=null)ThemeStore.deleteTree(f);for(ThemeStore.Theme theme:themes.list())context.getSharedPreferences("pack_"+theme.id,Context.MODE_PRIVATE).edit().remove("drawable_count").remove("mapping_count").remove("failed_count").remove("build_time").remove("theme_name").remove("theme_id").remove("scanned_components").remove("input_state").apply();return Math.max(0,before-getCacheSize());}}
 }
