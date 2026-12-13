@@ -1,9 +1,7 @@
-
 package com.aston.alitheme;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
@@ -72,7 +70,8 @@ public class AppScanner
                 continue;
             }
 
-            name = result.loadLabel(pm).toString();
+            CharSequence label = result.loadLabel(pm);
+            name = label == null ? result.activityInfo.packageName : label.toString();
             packageName = result.activityInfo.packageName;
             activityName = result.activityInfo.name;
             iconResId = result.getIconResource();

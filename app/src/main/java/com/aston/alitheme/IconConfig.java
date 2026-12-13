@@ -19,9 +19,13 @@ public class IconConfig {
     public float getScale(AppScanner.AppEntry a){return prefs.getFloat(key(a,"scale"),getDefaultScale());}
     public float getDefaultScale(){return prefs.getFloat("default_scale",0.5f);}
     public void setDefaultScale(float scale){if(!Float.isFinite(scale)||scale<0.1f||scale>2f)throw new IllegalArgumentException("Invalid scale");prefs.edit().putFloat("default_scale",scale).apply();}
-    public void save(AppScanner.AppEntry a,int mode,String icon,float scale){
+    public boolean hasScaleOverride(AppScanner.AppEntry a){return prefs.contains(key(a,"scale"));}
+    public void save(AppScanner.AppEntry a,int mode,String icon,float scale){save(a,mode,icon,scale,true);}
+    public void save(AppScanner.AppEntry a,int mode,String icon,float scale,boolean overrideScale){
         if(mode<AUTO||mode>CUSTOM||!Float.isFinite(scale)||scale<0.1f||scale>2f) throw new IllegalArgumentException("Invalid icon config");
-        prefs.edit().putInt(key(a,"mode"),mode).putString(key(a,"icon"),icon).putFloat(key(a,"scale"),scale).apply();
+        SharedPreferences.Editor editor=prefs.edit().putInt(key(a,"mode"),mode).putString(key(a,"icon"),icon);
+        if(overrideScale)editor.putFloat(key(a,"scale"),scale);else editor.remove(key(a,"scale"));
+        editor.apply();
     }
     public void reset(AppScanner.AppEntry a){prefs.edit().remove(key(a,"mode")).remove(key(a,"icon")).remove(key(a,"scale")).apply();}
     public String getModeName(AppScanner.AppEntry a){return new String[]{"自动匹配","手动指定","强制合成","保留原生","自定义 PNG"}[Math.max(0,Math.min(4,getMode(a)))];}
@@ -38,7 +42,7 @@ public class IconConfig {
             }
             ThemeStore.checkImage(tmp);
             if(!tmp.renameTo(dest))throw new IOException("无法保存自定义图片");
-            save(a,CUSTOM,null,getScale(a));
+            save(a,CUSTOM,null,getScale(a),hasScaleOverride(a));
         }finally{tmp.delete();}
     }
 }

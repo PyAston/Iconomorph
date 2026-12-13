@@ -17,6 +17,16 @@ public class ThemeResources {
     public ThemeStore.Theme getTheme(){return theme;}
     public boolean contains(String name){return name!=null && files.containsKey(name.toLowerCase(Locale.ROOT));}
     public Bitmap getBitmap(String name){File f=name==null?null:files.get(name.toLowerCase(Locale.ROOT));return decode(f);}
+    public Bitmap getThumbnail(String name,int size){
+        File file=name==null?null:files.get(name.toLowerCase(Locale.ROOT));
+        if(file==null||!file.isFile()||size<=0)return null;
+        BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(),options);
+        options.inSampleSize=1;
+        while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>size*2)options.inSampleSize*=2;
+        options.inJustDecodeBounds=false;options.inScaled=false;
+        return BitmapFactory.decodeFile(file.getAbsolutePath(),options);
+    }
     static Bitmap decode(File f){
         if(f==null || !f.isFile()) return null;
         BitmapFactory.Options opts=new BitmapFactory.Options();opts.inPreferredConfig=Bitmap.Config.ARGB_8888;opts.inScaled=false;

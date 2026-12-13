@@ -1,11 +1,9 @@
-
 package com.aston.alitheme;
 
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
@@ -27,13 +25,7 @@ public class ApkInstaller
     // 检查是否允许安装未知来源应用
     public boolean canInstall()
     {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-        {
-            return activity.getPackageManager()
-                    .canRequestPackageInstalls();
-        }
-
-        return true;
+        return activity.getPackageManager().canRequestPackageInstalls();
     }
 
     // 打开安装权限设置
@@ -41,16 +33,9 @@ public class ApkInstaller
     {
         Intent intent;
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-        {
-            intent = new Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
-
-            intent.setData(Uri.parse(
-                    "package:" + activity.getPackageName()));
-
-            activity.startActivity(intent);
-        }
+        intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+        intent.setData(Uri.parse("package:" + activity.getPackageName()));
+        activity.startActivity(intent);
     }
 
     // 安装或更新APK
@@ -78,6 +63,7 @@ public class ApkInstaller
         intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(uri, APK_MIME);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(android.content.ClipData.newRawUri("APK", uri));
 
         activity.startActivity(intent);
 

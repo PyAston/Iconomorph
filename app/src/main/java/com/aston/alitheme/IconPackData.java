@@ -1,4 +1,3 @@
-
 package com.aston.alitheme;
 
 import java.util.LinkedHashMap;
@@ -17,10 +16,8 @@ public class IconPackData
     // 应用组件名称 -> Drawable资源名称
     public final Map<String, String> mappings;
 
-    public String backgroundName;
     public String coverName;
     public final java.util.Set<String> scannedComponents = new java.util.HashSet<>();
-    public float scale;
 
     public IconPackData(String packageName, String displayName,
                         int versionCode, String versionName)
@@ -33,8 +30,6 @@ public class IconPackData
         drawables = new LinkedHashMap<>();
         mappings = new LinkedHashMap<>();
 
-        backgroundName = null;
-        scale = 0.5f;
     }
 
     public void addDrawable(String name, byte[] data)

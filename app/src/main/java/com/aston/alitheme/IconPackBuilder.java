@@ -5,7 +5,6 @@ import android.util.Xml;
 import org.xmlpull.v1.XmlSerializer;
 import java.io.*;
 import java.util.*;
-import java.nio.charset.StandardCharsets;
 
 public class IconPackBuilder {
     private final Context context;
@@ -42,8 +41,8 @@ public class IconPackBuilder {
             }
         }finally{generator.release();}
         // No iconback or scale in the generated pack: preserve native folders.
-        pack.backgroundName=null;
-        if(pack.mappings.isEmpty())throw new IllegalStateException("没有可生成的应用映射");
+        
+        
         return pack;
     }
     private Bitmap fit(Bitmap src){
@@ -59,10 +58,4 @@ public class IconPackBuilder {
         else for(String name:pack.drawables.keySet()){if(name.equals(pack.coverName))continue;xml.startTag(null,"item");xml.attribute(null,"drawable",name);xml.endTag(null,"item");}
         xml.endTag(null,"resources");xml.endDocument();return writer.toString();
     }
-    public void export(IconPackData pack,File outputDir)throws IOException{
-        for(Map.Entry<String,byte[]> e:pack.drawables.entrySet())write(new File(outputDir,"res/drawable-nodpi/"+e.getKey()+".png"),e.getValue());
-        byte[] filter=buildAppFilter(pack).getBytes(StandardCharsets.UTF_8),drawable=buildDrawableXml(pack).getBytes(StandardCharsets.UTF_8);
-        write(new File(outputDir,"res/xml/appfilter.xml"),filter);write(new File(outputDir,"assets/appfilter.xml"),filter);write(new File(outputDir,"res/xml/drawable.xml"),drawable);write(new File(outputDir,"assets/drawable.xml"),drawable);
-    }
-    private void write(File file,byte[] data)throws IOException{File parent=file.getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Cannot create directory");try(OutputStream out=new FileOutputStream(file)){out.write(data);}}
 }

@@ -1,4 +1,3 @@
-
 package com.aston.alitheme;
 
 import android.content.Context;
@@ -39,7 +38,14 @@ public class IconExtractor
             Log.w("Iconomorph", "Unable to load an icon resource");
         }
 
-        return null;
+        try
+        {
+            return pm.getActivityIcon(new android.content.ComponentName(app.packageName, app.activityName));
+        }
+        catch (PackageManager.NameNotFoundException e)
+        {
+            return pm.getDefaultActivityIcon();
+        }
     }
 
     public boolean isAdaptive(Drawable drawable)

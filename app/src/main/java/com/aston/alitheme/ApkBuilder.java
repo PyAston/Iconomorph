@@ -1,4 +1,3 @@
-
 package com.aston.alitheme;
 
 import android.content.Context;
@@ -239,7 +238,7 @@ public class ApkBuilder
 
         for (String name : pack.drawables.keySet())
         {
-            if (name.equals(pack.backgroundName) || name.equals(pack.coverName))
+            if (name.equals(pack.coverName))
             {
                 continue;
             }

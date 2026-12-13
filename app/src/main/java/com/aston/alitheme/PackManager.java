@@ -8,7 +8,6 @@ import java.io.*;
 
 public class PackManager {
     public static final String PACKAGE_NAME="com.aston.alitheme.iconpack";
-    public static final String DISPLAY_NAME="Iconomorph";
     private static final Object LOCK=new Object();
     private final Context context;
     private final PackageManager pm;
@@ -35,7 +34,7 @@ public class PackManager {
         java.util.Set<String> added=new java.util.HashSet<>(now),removed=new java.util.HashSet<>(previous);
         added.removeAll(previous);removed.removeAll(now);
         ThemeStore.Theme active=new ThemeStore(context).active();
-        if(active!=null&&!active.id.equals(prefs.getString("theme_id","")))return "主题已切换，请重新生成";
+        if(active==null||!active.id.equals(prefs.getString("theme_id","")))return "主题已切换，请重新生成";
         return added.isEmpty()&&removed.isEmpty()?"未发现启动入口变更":"新增 "+added.size()+" / 移除 "+removed.size()+" 个启动入口，建议重新生成";
     }
     public File build(ProgressListener listener)throws Exception{synchronized(LOCK){

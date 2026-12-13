@@ -45,7 +45,7 @@ public final class ThemeStore {
     }
     public void select(Theme theme) { prefs.edit().putString("active",theme.id).apply(); }
     public Theme importZip(Uri uri, String name) throws IOException {
-        if (name == null || name.trim().isEmpty()) throw new IOException("请输入主题名称");
+        if (name == null || name.trim().isEmpty() || name.trim().length()>100) throw new IOException("请输入主题名称");
         if (!root.isDirectory() && !root.mkdirs()) throw new IOException("无法创建主题目录");
         String id = UUID.randomUUID().toString();
         File staging = new File(root,"tmp-"+id), icons = new File(staging,"icons");
@@ -106,8 +106,10 @@ public final class ThemeStore {
         deleteTree(theme.directory);
         prefs.edit().remove("name_"+theme.id).apply();
         if (theme.id.equals(prefs.getString("active",""))) prefs.edit().remove("active").apply();
+        context.deleteSharedPreferences("icon_config_"+theme.id);
     }
     static void deleteTree(File file) throws IOException {
+        if (java.nio.file.Files.isSymbolicLink(file.toPath())) { java.nio.file.Files.deleteIfExists(file.toPath()); return; }
         if (!file.exists()) return;
         if (file.isDirectory()) { File[] children=file.listFiles(); if(children==null) throw new IOException("无法读取目录"); for(File child:children) deleteTree(child); }
         if (!file.delete()) throw new IOException("无法删除："+file.getName());
