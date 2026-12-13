@@ -43,10 +43,10 @@ final class MaterialDialog
         MaterialStore store=new MaterialStore(activity,theme);
         LinearLayout content=new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(24,12,24,12);
+        content.setPadding(dp(24),dp(12),dp(24),dp(12));
         ImageView image=new ImageView(activity);
         image.setImageBitmap(bitmap);image.setAdjustViewBounds(true);
-        content.addView(image,new LinearLayout.LayoutParams(-1,240));
+        content.addView(image,new LinearLayout.LayoutParams(-1,dp(240)));
         TextView info=new TextView(activity);
         if(file!=null){
             BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
@@ -92,6 +92,7 @@ final class MaterialDialog
         }).setNegativeButton("取消",null).show();
     }
 
+    private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
     private void execute(Job job){
         try{job.run();changed.run();}
         catch(Exception e){Toast.makeText(activity,"操作失败："+e.getMessage(),Toast.LENGTH_LONG).show();}

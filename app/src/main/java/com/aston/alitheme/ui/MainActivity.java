@@ -120,16 +120,17 @@ public class MainActivity extends AppCompatActivity {
     private String materialTarget,materialThemeId;
     private final ActivityResultLauncher<String[]> materialPicker=registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),uris->{
         picking=false;refresh();
-        ThemeStore.Theme theme=themes.active();
         String target=materialTarget,id=materialThemeId;materialTarget=null;materialThemeId=null;
-        if(theme==null||!theme.id.equals(id)||uris==null||uris.isEmpty())return;
+        if(uris==null||uris.isEmpty())return;
+        ThemeStore.Theme theme=iconById(id);
+        if(theme==null){showTaskError("导入失败","原选中的图标资源已不存在");return;}
         if(target!=null&&uris.size()!=1){append("替换素材时请选择一张 PNG");return;}
         runTask(()->{
             MaterialStore store=new MaterialStore(this,theme);
             int success=0,failed=0;
             for(Uri uri:uris){
+                String name=target;
                 try{
-                    String name=target;
                     if(name==null){
                         try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
                             if(cursor==null||!cursor.moveToFirst())throw new java.io.IOException("无法读取文件名");
@@ -137,7 +138,7 @@ public class MainActivity extends AppCompatActivity {
                         }
                     }
                     store.put(uri,name,true);success++;
-                }catch(Exception e){failed++;}
+                }catch(Exception e){failed++;postLog("素材导入失败："+(name==null?uri.getLastPathSegment():name)+"；"+e.getMessage());}
             }
             return "素材保存："+success+"，失败："+failed+"；请重新生成图标包";
         },false);
@@ -299,7 +300,10 @@ public class MainActivity extends AppCompatActivity {
         for(Button b:projectSingle)b.setEnabled(enabled&&chosenProjects.size()==1);
         for(Button b:projectMulti)b.setEnabled(enabled&&!chosenProjects.isEmpty());
         for(Button b:materialSingle)b.setEnabled(enabled&&chosenMaterials.size()==1);
-        for(Button b:materialMulti)b.setEnabled(enabled&&!chosenMaterials.isEmpty()&&!chosenMaterials.contains("icon_pattern.png")&&!chosenMaterials.contains("icon_mask.png"));
+        ThemeStore.Theme materialTheme=themes.active();
+        ThemeResources materialResources=materialTheme==null?null:new ThemeResources(materialTheme);
+        boolean deletable=materialResources!=null&&chosenMaterials.stream().anyMatch(name->!MaterialStore.required(name)&&materialResources.contains(name));
+        for(Button b:materialMulti)b.setEnabled(enabled&&deletable);
     }
     private interface BatchItem<T>{void apply(T item)throws Exception;}
     private <T> String runBatch(String title,List<T> items,java.util.function.Function<T,String> label,BatchItem<T> operation)
@@ -400,9 +404,11 @@ public class MainActivity extends AppCompatActivity {
     private void batchMaterials()
     {
         ThemeStore.Theme icon=themes.active();if(icon==null)return;
-        List<String> selected=new ArrayList<>(chosenMaterials);selected.removeIf(MaterialStore::required);
+        ThemeResources resources=new ThemeResources(icon);
+        List<String> selected=new ArrayList<>(chosenMaterials);selected.removeIf(name->MaterialStore.required(name)||!resources.contains(name));
         if(selected.isEmpty())return;
-        new AlertDialog.Builder(this).setMessage("删除 "+selected.size()+" 张素材及相关引用？").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->runTask(()->{
+        int skipped=chosenMaterials.size()-selected.size();
+        new AlertDialog.Builder(this).setMessage("删除 "+selected.size()+" 张素材及相关引用？"+(skipped>0?"\n跳过 "+skipped+" 张必需或尚未设置的素材。":"")).setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->runTask(()->{
             MaterialStore store=new MaterialStore(this,icon);
             return runBatch("删除素材",selected,name->name,store::remove);
         },false)).show();
@@ -465,7 +471,7 @@ public class MainActivity extends AppCompatActivity {
         }
         refresh();
         if(packageQueue.isEmpty()){nextPackageStep();return;}
-        new AlertDialog.Builder(this).setTitle("继续批量操作？").setMessage("状态符合 "+queueSuccess+"，失败或取消 "+queueFailed+"，剩余 "+packageQueue.size())
+        new AlertDialog.Builder(this).setCancelable(false).setTitle("继续批量操作？").setMessage("状态符合 "+queueSuccess+"，失败或取消 "+queueFailed+"，剩余 "+packageQueue.size())
             .setNegativeButton("停止",(d,w)->{packageQueue.clear();append("已停止批量操作");}).setPositiveButton("继续",(d,w)->nextPackageStep()).show();
     }
     private void confirmFolderImport(Uri uri)
@@ -794,7 +800,7 @@ public class MainActivity extends AppCompatActivity {
         if(leavePromptOpen)return;
         leavePromptOpen=true;
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("合成参数尚未保存").setMessage("保存修改后继续，或放弃本次修改。")
-            .setNegativeButton("取消",null).setNeutralButton("放弃",(d,w)->{closeComposition();action.run();})
+            .setNegativeButton("取消",null).setNeutralButton("放弃",(d,w)->{closeComposition();action.run();if(workspace.selected()==3&&!busy&&!picking)loadComposition();})
             .setPositiveButton("保存并继续",(d,w)->{try{editor.saveChanges();action.run();}catch(RuntimeException e){showTaskError("保存失败",e.getMessage());}}).create();
         dialog.setOnDismissListener(d->leavePromptOpen=false);dialog.show();
     }

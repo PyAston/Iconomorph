@@ -67,6 +67,7 @@ public final class MaterialStore
             }
             ThemeStore.checkImage(tmp);
             Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            invalidatePack();
         }finally{Files.deleteIfExists(tmp.toPath());}
     }
 
@@ -78,6 +79,7 @@ public final class MaterialStore
         return count;
     }
 
+    private void invalidatePack(){context.getSharedPreferences("pack_"+theme.id,0).edit().remove("input_state").apply();}
     private SharedPreferences preferences(){return context.getSharedPreferences("icon_config_"+theme.id,0);}
     private boolean isReference(String key,Object value,String name)
     {
@@ -99,6 +101,7 @@ public final class MaterialStore
             Files.move(newFile.toPath(),oldFile.toPath(),StandardCopyOption.ATOMIC_MOVE);
             throw new IOException("配置更新失败");
         }
+        invalidatePack();
     }
 
     public void remove(String name)throws IOException
@@ -123,6 +126,7 @@ public final class MaterialStore
             Files.move(trash.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);
             throw new IOException("素材配置保存失败");
         }
+        invalidatePack();
         Files.deleteIfExists(trash.toPath());
     }
 }

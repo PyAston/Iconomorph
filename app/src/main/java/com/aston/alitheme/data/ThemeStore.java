@@ -20,6 +20,27 @@ public final class ThemeStore {
         this.context = context.getApplicationContext();
         root = new File(context.getFilesDir(), "UserThemes");
         prefs = context.getSharedPreferences("user_themes", Context.MODE_PRIVATE);
+        recoverInterruptedSync();
+    }
+    private static final Object SYNC_LOCK=new Object();
+    private void recoverInterruptedSync()
+    {
+        synchronized(SYNC_LOCK){
+            File[] dirs=root.listFiles();
+            if(dirs==null)return;
+            for(File dir:dirs){
+                if(!dir.isDirectory()||!dir.getName().matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")||prefs.getString("name_"+dir.getName(),null)==null)continue;
+                File previous=new File(dir,"icons-before-sync"),current=new File(dir,"icons");
+                if(!previous.isDirectory())continue;
+                if(!current.exists()){
+                    if(!previous.renameTo(current))android.util.Log.e("Iconomorph","Unable to restore interrupted icon sync: "+dir.getName());
+                }else if(current.isDirectory()){
+                    // The incoming directory has already been published. Invalidate any old build baseline.
+                    context.getSharedPreferences("pack_"+dir.getName(),0).edit().remove("input_state").apply();
+                    try{deleteTree(previous);}catch(IOException e){android.util.Log.w("Iconomorph","Unable to clean previous icon directory",e);}
+                }
+            }
+        }
     }
     public static final class Theme {
         public final String id, name;
@@ -73,6 +94,10 @@ public final class ThemeStore {
 
     /** Replace only the validated source PNG directory; custom images and configuration stay in place. */
     private Theme synchronizeIcons(Theme existing,File incoming)throws IOException
+    {
+        synchronized(SYNC_LOCK){return synchronizeIconsLocked(existing,incoming);}
+    }
+    private Theme synchronizeIconsLocked(Theme existing,File incoming)throws IOException
     {
         File current=existing.icons(),previous=new File(existing.directory,"icons-before-sync");
         if(previous.exists())throw new IOException("存在未完成的素材同步，请保留数据并检查目录");
